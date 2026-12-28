@@ -1,5 +1,6 @@
 import { decodeFunctionResult, encodeFunctionData, type Address, type Hex, type PublicClient } from 'viem'
 import { leashAbi } from './abi.ts'
+import { stopHashOf } from './keys.ts'
 
 /** A node of the tree, with the names of lean/Leash/Spec.lean. */
 export type TreeNode = {
@@ -76,6 +77,12 @@ export function pathOf(tree: Tree, id: number): TreeNode[] {
 }
 
 export const isActive = (tree: Tree, id: number): boolean => pathOf(tree, id).every((n) => !n.stopped && tree.now < n.expiry)
+
+/** Whether this secret stops the node. Try it when you store the secret, and not only when you need it. */
+export function isStopSecret(tree: Tree, id: number, secret: Hex): boolean {
+  const { parent, stopHash } = tree.nodes[id]!
+  return stopHashOf(parent, secret) === stopHash
+}
 
 /** The most a node can spend now. Same formula as `available` in the vault, proved exact in Lean (`pay_iff`). */
 export function available(tree: Tree, id: number): bigint {

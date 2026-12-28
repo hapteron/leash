@@ -23,6 +23,7 @@ import {
   hexToBytes,
   keccak256,
   numberToHex,
+  stringToHex,
   zeroHash,
   type Address,
   type Hex,
@@ -247,5 +248,18 @@ export function creationsOf(signers: Address, authority: Uint8Array): Creation[]
 /** 32 random bytes: a seed, a secret that stops a node, an emergency secret. Use each of them for one thing only. */
 export const newSecret = (): Hex => bytesToHex(crypto.getRandomValues(new Uint8Array(32)))
 
-/** What goes on chain instead of a secret. */
-export const hashOf = (secret: Hex): Hex => keccak256(secret)
+/**
+ * What goes on chain instead of a secret: its hash, together with what the secret is for. So nobody can copy a hash and get
+ * somebody to show the secret for something else.
+ */
+const hashFor = (purpose: string, place: number, secret: Hex): Hex =>
+  keccak256(concat([stringToHex(purpose, { size: 32 }), numberToHex(place, { size: 32 }), secret]))
+
+/**
+ * For the secret that stops a node. `parent` is the number of the node above it, and 0 for node 0. With a wrong number, the secret
+ * will not work: `isStopSecret` tells whether it does.
+ */
+export const stopHashOf = (parent: number, secret: Hex): Hex => hashFor('stop', parent, secret)
+export const emergencyHashOf = (secret: Hex): Hex => hashFor('emergency', 0, secret)
+/** For the secret of a one-time payment. */
+export const paymentHashOf = (secret: Hex): Hex => hashFor('payment', 0, secret)

@@ -8,10 +8,11 @@ import {
   Key,
   Vault,
   accountOf,
-  hashOf,
+  emergencyHashOf,
   newSecret,
   reasonOf,
   signersOf,
+  stopHashOf,
   walletKey,
   type Buyer,
   type Draft,
@@ -59,7 +60,7 @@ export async function newVault(salt: Hex, owner = root): Promise<Vault> {
 export async function addAgents(n: number, key: Signer, cap = 10n): Promise<number[]> {
   const size = await vault.size()
   const draft = vault.draft(0)
-  for (let i = 0; i < n; i++) draft.addNode(0, limits(cap), key.authority, hashOf(newSecret()), size + i)
+  for (let i = 0; i < n; i++) draft.addNode(0, limits(cap), key.authority, stopHashOf(0, newSecret()), size + i)
   await send(draft, root)
   return Array.from({ length: n }, (_, i) => size + i)
 }
@@ -103,9 +104,9 @@ beforeEach(async () => {
     pqOnly: false,
     cap: 100n * USD,
     expiry: env.chain.now + 365 * DAY,
-    stopHash: hashOf(newSecret()),
-    emergencyHash: hashOf(emergencySecret),
+    stopHash: stopHashOf(0, newSecret()),
+    emergencyHash: emergencyHashOf(emergencySecret),
   }
   vault = await newVault(zeroHash)
-  await send(vault.draft(0).addNode(0, limits(50n, 10n), agent.authority, hashOf(stopSecret)), root)
+  await send(vault.draft(0).addNode(0, limits(50n, 10n), agent.authority, stopHashOf(0, stopSecret)), root)
 })

@@ -60,7 +60,6 @@ contract ConformanceTest is LeashTest {
         _report("  no such node", Leash.NoSuchNode.selector);
         _report("  not above", Leash.NotAbove.selector);
         _report("  not active", Leash.NotActive.selector);
-        _report("  already stopped", Leash.AlreadyStopped.selector);
         _report("  payee not allowed", Leash.PayeeNotAllowed.selector);
         _report("  over cap", Leash.OverCap.selector);
         _report("  not enough funds", Leash.NotEnoughFunds.selector);
@@ -94,7 +93,7 @@ contract ConformanceTest is LeashTest {
         s.maxDepth = uint8(_next(r));
         s.maxTerm = uint32(_next(r));
         s.cap = uint80(_next(r));
-        s.expiry = uint40(_next(r));
+        s.expiry = uint32(_next(r));
         s.pqOnly = _next(r) == 1;
         vm.warp(_next(r));
         vault = _create(s);
@@ -145,17 +144,17 @@ contract ConformanceTest is LeashTest {
             _do(a, _addNodeAction(b, c, d, e, k, bytes32(v)));
             keys[address(vault)][v] = k;
         } else if (kind == 3) {
-            _do(a, abi.encodeCall(IActions.setLimits, (uint40(b), uint80(c), uint80(d), uint40(e))));
+            _do(a, abi.encodeCall(IActions.setLimits, (uint32(b), uint80(c), uint80(d), uint32(e))));
         } else if (kind == 4) {
             Key memory k = Key(c == 1, _secret(b));
-            _do(a, abi.encodeCall(IActions.setAuthority, (uint40(b), _id(k))));
+            _do(a, abi.encodeCall(IActions.setAuthority, (uint32(b), _id(k))));
             keys[address(vault)][b] = k;
         } else if (kind == 5) {
-            _do(a, abi.encodeCall(IActions.restrictPayees, (uint40(b), c == 1)));
+            _do(a, abi.encodeCall(IActions.restrictPayees, (uint32(b), c == 1)));
         } else if (kind == 6) {
-            _do(a, abi.encodeCall(IActions.allowPayee, (uint40(b), _payee(c), d == 1)));
+            _do(a, abi.encodeCall(IActions.allowPayee, (uint32(b), _payee(c), d == 1)));
         } else if (kind == 7) {
-            _do(a, abi.encodeCall(IActions.stopNode, (uint40(b))));
+            _do(a, abi.encodeCall(IActions.stopNode, (uint32(b))));
         } else if (kind == 8) {
             vault.stopWithSecret(a, a == 0 ? ROOT_STOP_SECRET : bytes32(a));
         } else if (kind == 9) {
@@ -175,7 +174,7 @@ contract ConformanceTest is LeashTest {
     function _reserve(uint256 v, address payee, uint256 amount, uint256 expiry) private {
         bytes32 id = vault.reservationId(v, bytes32(nextNonce));
         if (oneTime) {
-            _do(v, abi.encodeCall(IActions.reserveOneTimePayment, (payee, uint80(amount), uint40(expiry), _hash(id))));
+            _do(v, abi.encodeCall(IActions.reserveOneTimePayment, (payee, uint80(amount), uint40(expiry), _paymentHash(id))));
         } else {
             // one chain, one unit of money per link
             bytes32 root = _leaf(id, 0, amount, _last(id, 0));
@@ -207,11 +206,10 @@ contract ConformanceTest is LeashTest {
     /// @dev A refusal has to come from one of the vault's rules, not from a mistake in this test.
     function _requireKnownRefusal(bytes4 err, string memory where) private {
         bool known = err == Leash.NoSuchNode.selector || err == Leash.NotAbove.selector || err == Leash.NotActive.selector
-            || err == Leash.AlreadyStopped.selector || err == Leash.PayeeNotAllowed.selector || err == Leash.OverCap.selector
-            || err == Leash.NotEnoughFunds.selector || err == Leash.BadLimits.selector || err == Leash.ChildFloorsTooHigh.selector
-            || err == Leash.TooDeep.selector || err == Leash.PostQuantumOnly.selector || err == Leash.NothingToDo.selector
-            || err == Leash.TooEarly.selector || err == Leash.BadLink.selector || err == Leash.NoSuchReservation.selector
-            || err == Leash.TooLong.selector;
+            || err == Leash.PayeeNotAllowed.selector || err == Leash.OverCap.selector || err == Leash.NotEnoughFunds.selector
+            || err == Leash.BadLimits.selector || err == Leash.ChildFloorsTooHigh.selector || err == Leash.TooDeep.selector
+            || err == Leash.PostQuantumOnly.selector || err == Leash.NothingToDo.selector || err == Leash.TooEarly.selector
+            || err == Leash.BadLink.selector || err == Leash.NoSuchReservation.selector || err == Leash.TooLong.selector;
         if (!known) emit log_named_bytes32("unexpected error", err);
         assertTrue(known, where);
         ++refusals[err];

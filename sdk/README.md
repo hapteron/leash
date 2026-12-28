@@ -37,7 +37,7 @@ const token = usd.address // money for a vault: await usd.write.mint([vault.addr
 ## A Vault and an Agent
 
 ```ts
-import { Algorithm, Key, RefusedByVault, Vault, hashOf, newSecret } from 'leash'
+import { Algorithm, Key, RefusedByVault, Vault, emergencyHashOf, isStopSecret, newSecret, stopHashOf } from 'leash'
 import { zeroHash } from 'viem'
 
 const [owner, agent] = [Key.generate(Algorithm.ML_DSA_65), Key.generate(Algorithm.ML_DSA_65)]
@@ -54,8 +54,8 @@ const settings = {
   pqOnly: true, //              every node needs a post-quantum key
   cap: 100_000_000n, //         100 dollars a day for all agents together
   expiry: now + 365 * day, //   after that, no agent can pay until the owner sets a later time
-  stopHash: hashOf(stopSecret), //             whoever knows this secret can stop all payments for good
-  emergencyHash: hashOf(emergencySecret), //   whoever knows this secret can send the money to `emergencyAddress`
+  stopHash: stopHashOf(0, stopSecret), //             whoever knows this secret can stop all payments for good
+  emergencyHash: emergencyHashOf(emergencySecret), // whoever knows this secret can send the money to `emergencyAddress`
 }
 // With another number instead of `zeroHash`, the same owner and settings give another vault.
 const vault = await Vault.create(factory, settings, owner.authority, zeroHash, reader, relayer)
@@ -74,10 +74,14 @@ await vault.recordDeposit()
 const agentSecret = newSecret()
 const node = await vault.size() // the number that the new node will get
 const limits = { cap: 10_000_000n, floor: 2_000_000n, expiry: now + 30 * day }
-await vault.send(owner, vault.draft(0).addNode(0, limits, agent.authority, hashOf(agentSecret), node))
+await vault.send(owner, vault.draft(0).addNode(0, limits, agent.authority, stopHashOf(0, agentSecret), node))
+console.log(isStopSecret(await vault.tree(), node, agentSecret)) // true: this secret stops the agent
 
 await vault.send(agent, vault.draft(node).pay(shop, 250_000n))
 ```
+
+The hash of the stop secret contains the number of the node above, here 0. With another number the secret would not work, so check it
+once, as above.
 
 The agent can spend 10 dollars a day, and 2 of them are guaranteed, whatever the other agents spend. What goes beyond its
 limits is refused. Nothing is sent then, and nothing is paid for:
@@ -101,7 +105,7 @@ These are calls of a `Draft` of a node above, such as `vault.draft(0)`. Only the
 |---|---|
 | `setLimits(node, limits)` | Sets a new cap, floor and expiry. For node 0, floor and cap have to be the same |
 | `setAuthority(node, key.authority)` | Sets a new key |
-| `setStopHash(node, hash)` | Sets a new secret that stops the node |
+| `setStopHash(node, stopHashOf(parent, secret))` | Sets a new secret that stops the node. `parent` is the node above it |
 | `restrictPayees(node, true)`, `allowPayee(node, payee)` | The node and everything below it can pay only the payees on its list. Without this, they can pay anybody |
 | `stopNode(node)` | Stops the node and everything below it, without the secret |
 | `withdraw(to, amount)` | Takes money out of the vault. Only for the owner |
@@ -350,7 +354,8 @@ For node 0, the owner sets a new stop secret.
 
 - Use every secret once, for one thing. Whoever has seen it can use it wherever its hash was used again.
 - If a request adds a node and other calls in it name this node, pass its number to `addNode`. If somebody else adds a node in
-  the meantime, the request is refused instead of changing the wrong node.
+  the meantime, the request is refused instead of changing the wrong node. With a stolen key, somebody could cause this again and
+  again. Then stop the node with this key first, in a request of its own.
 - Whoever submits requests of others pays for the gas, and up to 513,000 gas more for every new key in `signed.authorities`.
   `Vault.refusal` does not warn about this. Look at the list before you submit.
 - A key signs requests for the domain `leash`. Do not let it sign 32 bytes for this domain that somebody else has chosen: they

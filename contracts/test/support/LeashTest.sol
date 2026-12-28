@@ -55,9 +55,9 @@ abstract contract LeashTest is Test {
             maxDepth: 6,
             pqOnly: false,
             cap: 100e6,
-            expiry: uint40(block.timestamp + 365 days),
-            stopHash: _hash(ROOT_STOP_SECRET),
-            emergencyHash: _hash(EMERGENCY_SECRET)
+            expiry: uint32(block.timestamp + 365 days),
+            stopHash: _stopHash(0, ROOT_STOP_SECRET),
+            emergencyHash: _hash("emergency", 0, EMERGENCY_SECRET)
         });
     }
 
@@ -68,8 +68,18 @@ abstract contract LeashTest is Test {
 
     // ---------------------------------------------------------------- keys and signatures
 
-    function _hash(bytes32 secret) internal pure returns (bytes32) {
-        return keccak256(abi.encode(secret));
+    /// @dev A vault stores the hash of a secret together with what the secret is for, and for the secret that stops a node also the
+    /// parent of the node.
+    function _hash(bytes32 purpose, uint256 place, bytes32 secret) internal pure returns (bytes32) {
+        return keccak256(bytes.concat(purpose, bytes32(place), secret));
+    }
+
+    function _stopHash(uint256 parent, bytes32 secret) internal pure returns (bytes32) {
+        return _hash("stop", parent, secret);
+    }
+
+    function _paymentHash(bytes32 secret) internal pure returns (bytes32) {
+        return _hash("payment", 0, secret);
     }
 
     /// @dev The account of a key. For a post-quantum key, its signer is created if that has not happened yet.
@@ -233,7 +243,8 @@ abstract contract LeashTest is Test {
         returns (bytes memory)
     {
         return abi.encodeCall(
-            IActions.addNode, (uint40(parent), 0, uint80(cap), uint80(floor), uint40(expiry), _id(k), _hash(stopSecret))
+            IActions.addNode,
+            (uint32(parent), 0, uint80(cap), uint80(floor), uint32(expiry), _id(k), _stopHash(parent, stopSecret))
         );
     }
 

@@ -123,7 +123,7 @@ theorem Inv.addNode {w : State} {e now p : Nat} {nd : Node} {g : Nat → Node}
       rw [replaceChildFloor_other _ _ _ _ hu, config_childFloors (hcfg u hun)]
   have tpromp : (t.node p).childFloors = (w.tree.node p).childFloors + nd.floor := by
     show (replaceChildFloor e g p 0 nd.floor p).childFloors = _
-    rw [replaceChildFloor_childFloors, config_childFloors (hcfg p (by omega))]; omega
+    rw [replaceChildFloor_childFloors _ _ _ _ _ (fun _ => Nat.zero_le _), config_childFloors (hcfg p (by omega))]; omega
   have tcounted : ∀ c, c < w.tree.size → countedFloor t.node c = countedFloor w.tree.node c := fun c hc => by
     simp [countedFloor, tstopped c (by omega), tfloor c (by omega)]
   have tund : ∀ a b, b < w.tree.size → under t.node a b = under w.tree.node a b := fun a b hb =>

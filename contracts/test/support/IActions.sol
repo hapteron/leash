@@ -11,14 +11,14 @@ interface IActions {
         external;
 
     // the node changes nodes below itself
-    function addNode(uint40 parent, uint40 next, uint80 cap, uint80 floor, uint40 expiry, address authority, bytes32 stopHash)
+    function addNode(uint32 parent, uint32 next, uint80 cap, uint80 floor, uint32 expiry, address authority, bytes32 stopHash)
         external;
-    function setLimits(uint40 node, uint80 cap, uint80 floor, uint40 expiry) external;
-    function setAuthority(uint40 node, address authority) external;
-    function setStopHash(uint40 node, bytes32 stopHash) external;
-    function restrictPayees(uint40 node, bool on) external;
-    function allowPayee(uint40 node, address payee, bool ok) external;
-    function stopNode(uint40 node) external;
+    function setLimits(uint32 node, uint80 cap, uint80 floor, uint32 expiry) external;
+    function setAuthority(uint32 node, address authority) external;
+    function setStopHash(uint32 node, bytes32 stopHash) external;
+    function restrictPayees(uint32 node, bool on) external;
+    function allowPayee(uint32 node, address payee, bool ok) external;
+    function stopNode(uint32 node) external;
 
     // the root only
     function withdraw(address to, uint112 amount) external;

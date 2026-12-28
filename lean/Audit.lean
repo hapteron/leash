@@ -35,6 +35,11 @@ open Leash
 #trust solvent outflow_covered reservation_always_pays reservation_is_safe no_early_release refund_is_exact reserve_term
 -- order
 #trust order_does_not_matter
+-- how the contract computes a payment, and what it stores
+#trust Tree.spendOnce_eq leftWalk_eq spendableLeft_eq Node.usedOf_left Left.take_needs_floor_le_cap
+#trust word_read word_take word_take_root setLimits_same_floor
+-- secrets
+#trust copied_hash_gives_no_power other_secrets_stop_nothing
 -- authority
 #trust step_limits inactive_node_is_refused own_key_only only_allowed_payees walks_are_short
 -- the bounds are tight

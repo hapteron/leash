@@ -17,7 +17,7 @@ structure State where
   own   : Nat → Nat → Nat
   /-- The largest cap in force for node `u` during epoch `x`. -/
   peak  : Nat → Nat → Nat
-  /-- The epoch in which a node was stopped. -/
+  /-- The epoch in which a node was stopped first. -/
   stoppedAt : Nat → Nat
   /-- Tokens the contract holds. -/
   balance  : Nat
@@ -40,8 +40,8 @@ def ownAfter (w : State) (e : Nat) : Op → Nat → Nat → Nat
   | _ => w.own
 
 def stoppedAfter (w : State) (e : Nat) : Op → Nat → Nat
-  | .stopNode _ v => upd w.stoppedAt v e
-  | .stopWithSecret v => upd w.stoppedAt v e
+  | .stopNode _ v => if (w.tree.node v).stopped then w.stoppedAt else upd w.stoppedAt v e
+  | .stopWithSecret v => if (w.tree.node v).stopped then w.stoppedAt else upd w.stoppedAt v e
   | _ => w.stoppedAt
 
 def balanceAfter (w : State) : Op → Nat

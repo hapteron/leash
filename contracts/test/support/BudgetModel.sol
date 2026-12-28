@@ -34,7 +34,7 @@ abstract contract BudgetModel is LeashTest {
     }
 
     uint256 internal constant MAX80 = type(uint80).max;
-    uint256 internal constant MAX40 = type(uint40).max;
+    uint256 internal constant MAX32 = type(uint32).max;
 
     Config internal c;
     uint256 internal n;
@@ -70,11 +70,11 @@ abstract contract BudgetModel is LeashTest {
         term = _min(type(uint32).max, 10 * c_.period);
         s.maxTerm = uint32(term);
         s.cap = uint80(c_.unit);
-        s.expiry = uint40(MAX40);
+        s.expiry = uint32(MAX32);
         vault = _create(s);
         n = 1;
         cap[0] = floor[0] = c_.unit;
-        expiry[0] = MAX40;
+        expiry[0] = MAX32;
         if (c_.funds != 0) {
             _fund(c_.funds);
             free = c_.funds;
@@ -358,9 +358,9 @@ abstract contract BudgetModel is LeashTest {
         uint256 k = _upTo(11);
         if (k == 0) x = block.timestamp + _upTo(3 * c.period);
         else if (k == 1) x = (_e() + 1 + _upTo(2)) * c.period; // exactly at the end of an epoch
-        else if (k == 2) x = MAX40;
+        else if (k == 2) x = MAX32;
         else x = block.timestamp + 1000 * c.period;
-        if (x > MAX40) x = MAX40;
+        if (x > MAX32) x = MAX32;
     }
 
     function _doAdd() internal {
@@ -375,7 +375,8 @@ abstract contract BudgetModel is LeashTest {
         (bool done, bytes memory why) = _act(
             _auth(by),
             abi.encodeCall(
-                Leash.addNode, (uint40(by), uint40(p), uint40(next), uint80(k), uint80(f), uint40(x), _auth(n), _hash(bytes32(n)))
+                Leash.addNode,
+                (uint32(by), uint32(p), uint32(next), uint80(k), uint80(f), uint32(x), _auth(n), _stopHash(p, bytes32(n)))
             )
         );
         bool want = _above(by, p) && _alive(p) && f <= k && f <= rest && depth[p] < c.maxDepth && next <= n;
@@ -413,12 +414,12 @@ abstract contract BudgetModel is LeashTest {
         uint256 m = v == 0 && !_oneIn(6)
             ? f
             : _oneIn(3) ? _around(f, MAX80) : _oneIn(3) ? _around(a[v], MAX80) : _min(MAX80, f + _upTo(c.unit));
-        uint256 x = v == 0 && !_oneIn(6) ? MAX40 : _someExpiry();
+        uint256 x = v == 0 && !_oneIn(6) ? MAX32 : _someExpiry();
         bool want = _above(by, v) && (by != v || v == 0) && (by == 0 || _alive(by)) && _notStopped(v);
         want = want && f <= m && f >= _childFloors(v) && (v != 0 || f == m);
         if (v != 0 && want) want = _childFloors(p) - floor[v] + f <= floor[p];
         (bool done, bytes memory why) =
-            _act(_auth(by), abi.encodeCall(Leash.setLimits, (uint40(by), uint40(v), uint80(m), uint80(f), uint40(x))));
+            _act(_auth(by), abi.encodeCall(Leash.setLimits, (uint32(by), uint32(v), uint80(m), uint80(f), uint32(x))));
         if (want) {
             (uint256 m0, uint256 f0, uint256 x0) = (cap[v], floor[v], expiry[v]);
             (cap[v], floor[v], expiry[v]) = (m, f, x);
@@ -437,17 +438,17 @@ abstract contract BudgetModel is LeashTest {
         }
         bool done;
         bytes memory why;
-        bool want = stopAt[v] == 0;
+        bool want = true; // also if it is stopped already
         if (bySecret) {
             (done, why) = _act(address(0xABCD), abi.encodeCall(Leash.stopWithSecret, (v, v == 0 ? ROOT_STOP_SECRET : bytes32(v))));
         } else {
             uint256 by = _oneIn(4) ? v : _entitled(v);
-            want = want && _above(by, v) && (by == 0 || _alive(by));
-            (done, why) = _act(_auth(by), abi.encodeCall(Leash.stopNode, (uint40(by), uint40(v))));
+            want = _above(by, v) && (by == 0 || _alive(by));
+            (done, why) = _act(_auth(by), abi.encodeCall(Leash.stopNode, (uint32(by), uint32(v))));
         }
         _same(bySecret ? "stopWithSecret" : "stopNode", done, want, why);
         if (!done) return;
-        stopAt[v] = _e() + 1;
+        if (stopAt[v] == 0) stopAt[v] = _e() + 1;
         for (uint256 u; u < n; ++u) {
             assertEq(vault.available(u), _above(v, u) ? 0 : was[u], "stopping changes nothing for the others"); // property 5
         }
@@ -497,7 +498,7 @@ abstract contract BudgetModel is LeashTest {
         uint256 a = _someAmount(v);
         address payee = _somePayee(v);
         bool want = _spendFits(v, a, payee);
-        (bool done, bytes memory why) = _act(_auth(v), abi.encodeCall(Leash.pay, (uint40(v), payee, uint80(a))));
+        (bool done, bytes memory why) = _act(_auth(v), abi.encodeCall(Leash.pay, (uint32(v), payee, uint80(a))));
         _same("pay", done, want, why);
         if (!done) return;
         own[v][_e()] += a;
@@ -510,20 +511,20 @@ abstract contract BudgetModel is LeashTest {
         address payee = _somePayee(v);
         uint256 x = block.timestamp + _upTo(_oneIn(3) ? c.period : term);
         if (_oneIn(8)) x = _oneIn(3) ? _someExpiry() : block.timestamp + term + _upTo(1);
-        if (x > MAX40) x = MAX40;
+        if (x > MAX32) x = MAX32;
         bytes32 s = bytes32(++salt);
         bytes32 id = vault.reservationId(v, s);
         Res memory r = Res(id, v, _e(), x, a, payee, oneTime, false, 0, 0, 0);
         bytes memory data;
         if (oneTime) {
-            data = abi.encodeCall(Leash.reserveOneTimePayment, (uint40(v), s, payee, uint80(a), uint40(x), _hash(id)));
+            data = abi.encodeCall(Leash.reserveOneTimePayment, (uint32(v), s, payee, uint80(a), uint40(x), _paymentHash(id)));
         } else {
             r.chainLength = 1 + _upTo(3);
             r.price = a / r.chainLength;
             r.left = a = r.price * r.chainLength;
             bytes32 root = _leaf(id, 0, r.chainLength, _last(id, 0));
             data = abi.encodeCall(
-                Leash.reserveStream, (uint40(v), s, payee, uint80(r.price), uint40(x), uint16(r.chainLength), 0, root)
+                Leash.reserveStream, (uint32(v), s, payee, uint80(r.price), uint40(x), uint16(r.chainLength), 0, root)
             );
         }
         bool want = _spendFits(v, a, payee) && x <= block.timestamp + term;
@@ -606,12 +607,12 @@ abstract contract BudgetModel is LeashTest {
         bool may = _above(by, v) && (by != v || v == 0) && (by == 0 || _alive(by));
         bool on = _oneIn(5);
         if (_oneIn(2)) {
-            (bool done, bytes memory why) = _act(_auth(by), abi.encodeCall(Leash.restrictPayees, (uint40(by), uint40(v), on)));
+            (bool done, bytes memory why) = _act(_auth(by), abi.encodeCall(Leash.restrictPayees, (uint32(by), uint32(v), on)));
             _same("restrictPayees", done, may, why);
             if (done) restricted[v] = on;
         } else {
             address payee = _payee(_rnd());
-            (bool done, bytes memory why) = _act(_auth(by), abi.encodeCall(Leash.allowPayee, (uint40(by), uint40(v), payee, !on)));
+            (bool done, bytes memory why) = _act(_auth(by), abi.encodeCall(Leash.allowPayee, (uint32(by), uint32(v), payee, !on)));
             _same("allowPayee", done, may, why);
             if (done) ok[v][payee] = !on;
         }
@@ -628,7 +629,7 @@ abstract contract BudgetModel is LeashTest {
         else if (k == 4) t = _max(t, _min(expiry[_upTo(n - 1)], t + 3 * c.period));
         else if (k == 5 && c.far) t += _upTo(5) * 365 days;
         else t += _upTo(c.period / 6);
-        if (t < MAX40 - 1) vm.warp(t);
+        if (t < MAX32 - 1) vm.warp(t);
     }
 
     function _step() internal {

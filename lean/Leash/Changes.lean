@@ -103,14 +103,11 @@ theorem addNode_old {t t' : Tree} {now s p cap floor expiry : Nat} {cl : Bool}
   subst ht
   have hc := (charge_walked hg).config u
   rw [upd_other _ _ hu] at hc
+  obtain ⟨k1, k2, k3, k4⟩ := replaceChildFloor_rest (t.epochAt now) g p 0 floor u
   simp only
-  by_cases hup : u = p
-  · subst hup
-    simp [replaceChildFloor, config_parent hc, config_cap hc, config_floor hc, config_expiry hc, config_stopped hc]
-    refine ⟨?_, ?_, ?_⟩ <;> (unfold Node.sync; split <;> simp [config_restricted hc, config_classical hc, config_depth hc])
-  · rw [replaceChildFloor_other _ _ _ _ hup]
-    exact ⟨config_parent hc, config_cap hc, config_floor hc, config_expiry hc, config_stopped hc,
-      config_restricted hc, config_classical hc, config_depth hc⟩
+  rw [replaceChildFloor_parent, replaceChildFloor_cap, replaceChildFloor_floor, replaceChildFloor_stopped, k1, k2, k3, k4]
+  exact ⟨config_parent hc, config_cap hc, config_floor hc, config_expiry hc, config_stopped hc,
+    config_restricted hc, config_classical hc, config_depth hc⟩
 
 theorem addNode_new {t t' : Tree} {now s p cap floor expiry : Nat} {cl : Bool}
     (h : t.step now (.addNode s p cap floor expiry cl) = some t') :
@@ -153,14 +150,11 @@ theorem setLimits_old {t t' : Tree} {now s v cap floor expiry : Nat}
         ∧ (replaceChildFloor (t.epochAt now) r (t.node v).parent (t.node v).floor floor u).floor = x.floor
         ∧ (replaceChildFloor (t.epochAt now) r (t.node v).parent (t.node v).floor floor u).expiry = x.expiry := by
       intro x hx
-      by_cases hup : u = (t.node v).parent
-      · subst hup
-        simp [replaceChildFloor, config_parent hx, config_cap hx, config_floor hx, config_expiry hx, config_stopped hx]
-        refine ⟨?_, ?_, ?_⟩ <;>
-          (unfold Node.sync; split <;> simp [config_restricted hx, config_classical hx, config_depth hx])
-      · rw [replaceChildFloor_other _ _ _ _ hup]
-        exact ⟨config_parent hx, config_stopped hx, config_restricted hx, config_classical hx, config_depth hx,
-          config_cap hx, config_floor hx, config_expiry hx⟩
+      obtain ⟨k1, k2, k3, k4⟩ :=
+        replaceChildFloor_rest (t.epochAt now) r (t.node v).parent (t.node v).floor floor u
+      rw [replaceChildFloor_parent, replaceChildFloor_cap, replaceChildFloor_floor, replaceChildFloor_stopped, k1, k2, k3, k4]
+      exact ⟨config_parent hx, config_stopped hx, config_restricted hx, config_classical hx, config_depth hx,
+        config_cap hx, config_floor hx, config_expiry hx⟩
     by_cases huv : u = v
     · subst huv
       rw [upd_same] at hc
@@ -174,17 +168,11 @@ theorem doStop_rest (t : Tree) (e v u : Nat) : ((t.doStop e v).node u).expiry = 
     ∧ ((t.doStop e v).node u).restricted = (t.node u).restricted
     ∧ ((t.doStop e v).node u).classical = (t.node u).classical
     ∧ ((t.doStop e v).node u).depth = (t.node u).depth := by
-  have rep : ∀ (f : Nat → Node) (p old new : Nat), (replaceChildFloor e f p old new u).expiry = (f u).expiry
-      ∧ (replaceChildFloor e f p old new u).restricted = (f u).restricted
-      ∧ (replaceChildFloor e f p old new u).classical = (f u).classical
-      ∧ (replaceChildFloor e f p old new u).depth = (f u).depth := by
-    intro f p old new
-    by_cases hup : u = p
-    · subst hup
-      simp only [replaceChildFloor, upd_same]
-      unfold Node.sync; split <;> simp
-    · rw [replaceChildFloor_other _ _ _ _ hup]; simp
-  rw [doStop_node]
+  have rep := fun (f : Nat → Node) (p old new : Nat) => replaceChildFloor_rest e f p old new u
+  cases hs : (t.node v).stopped with
+  | true => rw [doStop_of_stopped hs]; exact ⟨rfl, rfl, rfl, rfl⟩
+  | false => ?_
+  rw [doStop_node t e hs]
   by_cases hv : v = 0
   · subst hv; by_cases hu : u = 0 <;> simp [hu]
   · by_cases hu : u = v
@@ -192,15 +180,14 @@ theorem doStop_rest (t : Tree) (e v u : Nat) : ((t.doStop e v).node u).expiry = 
     · simpa [hv, hu] using rep t.node (t.node v).parent (t.node v).floor 0
 
 theorem step_stopNode_some {t t' : Tree} {now s v : Nat} (h : t.step now (.stopNode s v) = some t') :
-    (v < t.size ∧ under t.node s v = true ∧ t.mayAct now s = true ∧ (t.node v).stopped = false)
-      ∧ t' = t.doStop (t.epochAt now) v := by
+    (v < t.size ∧ under t.node s v = true ∧ t.mayAct now s = true) ∧ t' = t.doStop (t.epochAt now) v := by
   simp only [Tree.step] at h
   split at h
   · rename_i hc; cases h; exact ⟨hc, rfl⟩
   · cases h
 
 theorem step_stopWithSecret_some {t t' : Tree} {now v : Nat} (h : t.step now (.stopWithSecret v) = some t') :
-    (v < t.size ∧ (t.node v).stopped = false) ∧ t' = t.doStop (t.epochAt now) v := by
+    v < t.size ∧ t' = t.doStop (t.epochAt now) v := by
   simp only [Tree.step] at h
   split at h
   · rename_i hc; cases h; exact ⟨hc, rfl⟩

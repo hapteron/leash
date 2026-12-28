@@ -76,12 +76,6 @@ theorem Inv.setLimits_root {w : State} {e now cap expiry : Nat} (h : Inv w e)
   · show total t.node w.tree.size (fun v => w.own v x) u ≤ _
     rw [ttot]; exact h.past u x hu
 
-theorem charge_zero (limit e : Nat) (f : Nat → Node) (v : Nat) : charge limit e f v 0 = some f := by
-  rw [charge_eq]; simp
-
-theorem refund_zero (e : Nat) (f : Nat → Node) (v : Nat) : refund e f v 0 = f := by
-  rw [refund_eq]; simp
-
 theorem Inv.setLimits {w : State} {e now v cap floor expiry : Nat} {g r : Nat → Node} (h : Inv w e)
     (hv : v < w.tree.size) (h0 : v ≠ 0)
     (hstop : ∀ u, under w.tree.node u v = true → (w.tree.node u).stopped = false)
@@ -184,10 +178,13 @@ theorem Inv.setLimits {w : State} {e now v cap floor expiry : Nat} {g r : Nat �
     fun u hu => by
       show (replaceChildFloor e r _ _ _ u).childFloors = _
       rw [replaceChildFloor_other _ _ _ _ hu, config_childFloors (rcfg u), f1prom]
+  have e1 : countedFloor w.tree.node v = (w.tree.node v).floor := by simp [countedFloor, hcv]
+  have e3 := h.shape.floor_counted hv h0 hcv
   have tpromp : (t.node (w.tree.node v).parent).childFloors
       = (w.tree.node (w.tree.node v).parent).childFloors - (w.tree.node v).floor + floor := by
     show (replaceChildFloor e r _ _ _ _).childFloors = _
-    rw [replaceChildFloor_childFloors, config_childFloors (rcfg _), f1prom]
+    rw [replaceChildFloor_childFloors _ _ _ _ _ (fun _ => by rw [config_childFloors (rcfg _), f1prom]; exact e3),
+      config_childFloors (rcfg _), f1prom]
   have tcounted : ∀ c, c ≠ v → countedFloor t.node c = countedFloor w.tree.node c := fun c hc => by
     simp [countedFloor, tstopped c, tfloor c hc]
   have tund : ∀ a b, under t.node a b = under w.tree.node a b := fun a b => under_congr fun c _ => tpar c
@@ -212,14 +209,7 @@ theorem Inv.setLimits {w : State} {e now v cap floor expiry : Nat} {g r : Nat �
       · subst hup
         have hk := childSum_change (f := w.tree.node) (g := t.node) (s := countedFloor t.node)
           (t := countedFloor w.tree.node) hv h0 (fun c _ _ => tpar c) (fun c _ hcv' => tcounted c hcv')
-        have e1 : countedFloor w.tree.node v = (w.tree.node v).floor := by simp [countedFloor, hcv]
         have e2 : countedFloor t.node v = floor := by simp [countedFloor, tstopped, hcv, tfloorv]
-        have e3 : (w.tree.node v).floor ≤ (w.tree.node (w.tree.node v).parent).childFloors := by
-          rw [h.shape.childFloors _ hu']
-          have := le_sum (fun c => if c ≠ 0 ∧ (w.tree.node c).parent = (w.tree.node v).parent
-            then countedFloor w.tree.node c else 0) hv
-          simp only [e1] at this
-          simpa [childSum, h0] using this
         rw [e1, e2] at hk
         rw [tpromp]
         have e4 := h.shape.childFloors _ hu'

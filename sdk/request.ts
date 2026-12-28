@@ -13,7 +13,7 @@ import {
 } from 'viem'
 import { leashAbi } from './abi.ts'
 import { HashChains } from './hash-chains.ts'
-import { ACCOUNT, Place, accountOf, checkAccount, hashOf, isPostQuantum, newSecret, type ForwardRequest } from './keys.ts'
+import { ACCOUNT, Place, accountOf, checkAccount, isPostQuantum, newSecret, paymentHashOf, type ForwardRequest } from './keys.ts'
 
 /** Which vault. The factory that made it is also where its other contracts come from. */
 export type VaultId = { chainId: number; factory: Address; address: Address }
@@ -55,6 +55,7 @@ export function reservationId({ chainId, address }: VaultId, node: number, salt:
   return keccak256(encodeAbiParameters(types, [BigInt(chainId), address, BigInt(node), salt]))
 }
 
+/** `expiry` is a time in seconds, at most in the year 2106. */
 export type Limits = { cap: bigint; floor: bigint; expiry: number }
 export type OneTimePayment = { id: Hex; secret: Hex; payee: Address; amount: bigint; expiry: number }
 
@@ -84,7 +85,7 @@ export class Draft {
   reserveOneTimePayment(payee: Address, amount: bigint, expiry: number): OneTimePayment {
     const salt = newSecret()
     const payment = { id: reservationId(this.vault, this.node, salt), secret: newSecret(), payee, amount, expiry }
-    const args = [this.node, salt, payee, amount, expiry, hashOf(payment.secret)] as const
+    const args = [this.node, salt, payee, amount, expiry, paymentHashOf(payment.secret)] as const
     this.#add(encodeFunctionData({ abi: leashAbi, functionName: 'reserveOneTimePayment', args }))
     return payment
   }
@@ -109,6 +110,8 @@ export class Draft {
    * A new node for this authority, or for an account that exists already. Several nodes may have the same one, and then one
    * signature can serve all of them.
    *
+   * `stopHash` is `stopHashOf(parent, secret)`.
+   *
    * `next` is the number that the new node has to get, which is `Vault.size`. Say it if other calls name the new node:
    * if somebody else added a node in the meantime, the calls are refused instead of changing the wrong one.
    */
@@ -128,6 +131,7 @@ export class Draft {
     return this.#add(encodeFunctionData({ abi: leashAbi, functionName: 'setAuthority', args }))
   }
 
+  /** `stopHash` is `stopHashOf(parent, secret)`, where `parent` is the node above `node`. */
   setStopHash(node: number, stopHash: Hex): this {
     return this.#add(encodeFunctionData({ abi: leashAbi, functionName: 'setStopHash', args: [this.node, node, stopHash] }))
   }

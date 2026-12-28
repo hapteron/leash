@@ -25,14 +25,21 @@ theorem Money.frame {t t' : Tree} {e balance : Nat} {own : Nat → Nat → Nat} 
 section stopped
 variable {w : State} {e v : Nat}
 
-theorem doStop_node (t : Tree) (e v u : Nat) : (t.doStop e v).node u =
+/-- Stopping a second time changes nothing. -/
+theorem doStop_of_stopped {t : Tree} {e v : Nat} (hs : (t.node v).stopped = true) : t.doStop e v = t := by
+  simp [Tree.doStop, hs]
+
+theorem doStop_node (t : Tree) (e : Nat) {v : Nat} (hs : (t.node v).stopped = false) (u : Nat) : (t.doStop e v).node u =
     if u = v then { (if v = 0 then t.node else replaceChildFloor e t.node (t.node v).parent (t.node v).floor 0) v
       with stopped := true }
     else (if v = 0 then t.node else replaceChildFloor e t.node (t.node v).parent (t.node v).floor 0) u := by
-  simp only [Tree.doStop, upd]
+  simp only [Tree.doStop, hs, Bool.false_eq_true, ite_false, upd]
 
 theorem doStop_parent (t : Tree) (e v u : Nat) : ((t.doStop e v).node u).parent = (t.node u).parent := by
-  rw [doStop_node]
+  cases hs : (t.node v).stopped with
+  | true => rw [doStop_of_stopped hs]
+  | false => ?_
+  rw [doStop_node t e hs]
   by_cases hv : v = 0
   · subst hv; by_cases hu : u = 0 <;> simp [hu]
   · by_cases hu : u = v
@@ -40,7 +47,10 @@ theorem doStop_parent (t : Tree) (e v u : Nat) : ((t.doStop e v).node u).parent 
     · simp [hv, hu, replaceChildFloor_parent]
 
 theorem doStop_floor (t : Tree) (e v u : Nat) : ((t.doStop e v).node u).floor = (t.node u).floor := by
-  rw [doStop_node]
+  cases hs : (t.node v).stopped with
+  | true => rw [doStop_of_stopped hs]
+  | false => ?_
+  rw [doStop_node t e hs]
   by_cases hv : v = 0
   · subst hv; by_cases hu : u = 0 <;> simp [hu]
   · by_cases hu : u = v
@@ -48,7 +58,10 @@ theorem doStop_floor (t : Tree) (e v u : Nat) : ((t.doStop e v).node u).floor = 
     · simp [hv, hu, replaceChildFloor_floor]
 
 theorem doStop_cap (t : Tree) (e v u : Nat) : ((t.doStop e v).node u).cap = (t.node u).cap := by
-  rw [doStop_node]
+  cases hs : (t.node v).stopped with
+  | true => rw [doStop_of_stopped hs]
+  | false => ?_
+  rw [doStop_node t e hs]
   by_cases hv : v = 0
   · subst hv; by_cases hu : u = 0 <;> simp [hu]
   · by_cases hu : u = v
@@ -56,18 +69,26 @@ theorem doStop_cap (t : Tree) (e v u : Nat) : ((t.doStop e v).node u).cap = (t.n
     · simp [hv, hu, replaceChildFloor_cap]
 
 theorem doStop_stopped_self (t : Tree) (e v : Nat) : ((t.doStop e v).node v).stopped = true := by
-  rw [doStop_node]; simp
+  cases hs : (t.node v).stopped with
+  | true => rw [doStop_of_stopped hs]; exact hs
+  | false => rw [doStop_node t e hs]; simp
 
 theorem doStop_stopped_other (t : Tree) (e : Nat) {v u : Nat} (h : u ≠ v) :
     ((t.doStop e v).node u).stopped = (t.node u).stopped := by
-  rw [doStop_node]
+  cases hs : (t.node v).stopped with
+  | true => rw [doStop_of_stopped hs]
+  | false => ?_
+  rw [doStop_node t e hs]
   by_cases hv : v = 0
   · subst hv; simp [h]
   · simp [hv, h, replaceChildFloor_stopped]
 
 theorem doStop_epoch (t : Tree) (e v u : Nat) : ((t.doStop e v).node u).epoch = (t.node u).epoch
     ∨ ((t.doStop e v).node u).epoch = e := by
-  rw [doStop_node]
+  cases hs : (t.node v).stopped with
+  | true => rw [doStop_of_stopped hs]; exact Or.inl rfl
+  | false => ?_
+  rw [doStop_node t e hs]
   by_cases hv : v = 0
   · subst hv; by_cases hu : u = 0 <;> simp [hu]
   · have := replaceChildFloor_epoch e t.node (t.node v).parent (t.node v).floor 0 u
@@ -76,17 +97,20 @@ theorem doStop_epoch (t : Tree) (e v u : Nat) : ((t.doStop e v).node u).epoch = 
     · simpa [hv, hu] using this
 
 theorem use_doStop (t : Tree) (e v u : Nat) : use (t.doStop e v).node e u = use t.node e u := by
+  cases hs : (t.node v).stopped with
+  | true => rw [doStop_of_stopped hs]
+  | false => ?_
   have h1 : use (t.doStop e v).node e u
       = use (if v = 0 then t.node else replaceChildFloor e t.node (t.node v).parent (t.node v).floor 0) e u := by
     by_cases hu : u = v
     · subst hu
-      have hn := doStop_node t e u u
+      have hn := doStop_node t e hs u
       simp only [ite_true] at hn
       generalize (if u = 0 then t.node else replaceChildFloor e t.node (t.node u).parent (t.node u).floor 0) = g at hn ⊢
       by_cases he : (g u).epoch = e
       · rw [use_fresh he, use_fresh (by rw [hn]; exact he), hn]
       · rw [use_stale he, use_stale (by rw [hn]; exact he), hn]
-    · exact use_congr (by rw [doStop_node]; simp [hu])
+    · exact use_congr (by rw [doStop_node t e hs]; simp [hu])
   rw [h1]
   by_cases hv : v = 0
   · simp [hv]
@@ -94,7 +118,10 @@ theorem use_doStop (t : Tree) (e v u : Nat) : use (t.doStop e v).node e u = use 
 
 theorem doStop_childFloors_other (t : Tree) (e : Nat) {v u : Nat} (h : v = 0 ∨ u ≠ (t.node v).parent) :
     ((t.doStop e v).node u).childFloors = (t.node u).childFloors := by
-  rw [doStop_node]
+  cases hs : (t.node v).stopped with
+  | true => rw [doStop_of_stopped hs]
+  | false => ?_
+  rw [doStop_node t e hs]
   by_cases hv : v = 0
   · subst hv; by_cases hu : u = 0 <;> simp [hu]
   · have hup : u ≠ (t.node v).parent := h.resolve_left hv
@@ -102,14 +129,23 @@ theorem doStop_childFloors_other (t : Tree) (e : Nat) {v u : Nat} (h : v = 0 ∨
     · subst hu; simp [hv, replaceChildFloor_other _ _ _ _ hup]
     · simp [hv, hu, replaceChildFloor_other _ _ _ _ hup]
 
-theorem doStop_childFloors_parent (t : Tree) (e : Nat) {v : Nat} (h0 : v ≠ 0) (hp : (t.node v).parent ≠ v) :
+theorem doStop_childFloors_parent (t : Tree) (e : Nat) {v : Nat} (hs : (t.node v).stopped = false) (h0 : v ≠ 0)
+    (hp : (t.node v).parent ≠ v) :
     ((t.doStop e v).node (t.node v).parent).childFloors = (t.node (t.node v).parent).childFloors - (t.node v).floor := by
-  rw [doStop_node]
-  simp [h0, hp, replaceChildFloor_childFloors]
+  rw [doStop_node t e hs]
+  simp only [hp, h0, ite_false]
+  rw [replaceChildFloor_childFloors _ _ _ _ _ (fun h => by omega)]; rfl
 
-theorem Inv.stopNode {now : Nat} (h : Inv w e) (hv : v < w.tree.size) (hc : (w.tree.node v).stopped = false) :
+theorem Inv.stopNode {now : Nat} (h : Inv w e) (hv : v < w.tree.size) :
     Inv { tree := w.tree.doStop e v, own := w.own, peak := w.peakAfter e (w.tree.doStop e v),
-          stoppedAt := upd w.stoppedAt v e, balance := w.balance, time := now } e := by
+          stoppedAt := if (w.tree.node v).stopped then w.stoppedAt else upd w.stoppedAt v e, balance := w.balance,
+          time := now } e := by
+  cases hc : (w.tree.node v).stopped with
+  | true =>
+    rw [doStop_of_stopped hc]
+    exact h.flags (f := w.tree.node) (al := w.tree.allowed) (fun u => by simp) h.shape.blank
+  | false => ?_
+  simp only [Bool.false_eq_true, ite_false]
   have hpar := doStop_parent w.tree e v
   have hund : ∀ a b, under (w.tree.doStop e v).node a b = under w.tree.node a b :=
     fun a b => under_congr fun c _ => hpar c
@@ -150,7 +186,7 @@ theorem Inv.stopNode {now : Nat} (h : Inv w e) (hv : v < w.tree.size) (hc : (w.t
           have h1 := childSum_change (f := w.tree.node) (g := (w.tree.doStop e v).node)
             (s := countedFloor (w.tree.doStop e v).node) (t := countedFloor w.tree.node) hv h0
             (fun c _ _ => hpar c) (fun c _ hcv => hprom c hcv)
-          rw [doStop_childFloors_parent _ _ h0 (by omega), h.shape.childFloors _ hu']
+          rw [doStop_childFloors_parent _ _ hc h0 (by omega), h.shape.childFloors _ hu']
           rw [hpromv, hpromv'] at h1
           omega
         · rw [doStop_childFloors_other _ _ (Or.inr hup), h.shape.childFloors u hu']
@@ -163,7 +199,7 @@ theorem Inv.stopNode {now : Nat} (h : Inv w e) (hv : v < w.tree.size) (hc : (w.t
       · obtain ⟨h0, hup⟩ := hup
         subst hup
         have hlt := h.shape.order v (by omega) hv
-        rw [doStop_childFloors_parent _ _ h0 (by omega)]; omega
+        rw [doStop_childFloors_parent _ _ hc h0 (by omega)]; omega
       · rw [doStop_childFloors_other]
         · exact Nat.le_refl _
         · by_cases h0 : v = 0
@@ -171,7 +207,7 @@ theorem Inv.stopNode {now : Nat} (h : Inv w e) (hv : v < w.tree.size) (hc : (w.t
           · exact Or.inr fun hh => hup ⟨h0, hh⟩
     · have hu' : w.tree.size ≤ u := hu
       have huv : u ≠ v := by omega
-      rw [doStop_node]
+      rw [doStop_node _ _ hc]
       simp only [huv, ite_false]
       by_cases h0 : v = 0
       · simp [h0, h.shape.blank u hu']

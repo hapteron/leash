@@ -29,7 +29,7 @@ the signatures of ordinary wallets can be forged one day, the loss per day is li
 
 ## What a payment costs
 
-![Six seaweeds, as high as the gas of one payment: 96,000 for an ordinary wallet, 161,000 for one agent with ML-DSA-65, 96,000 if 2 agents share one signature, 41,000 for 10 agents, 30,000 for 50 agents, and 0.28 in a stream of a million payments.](.github/images/gas.webp)
+![Six seaweeds, as high as the gas of one payment: 83,000 for an ordinary wallet, 159,000 for one agent with ML-DSA-65, 85,000 if 2 agents share one signature, 31,000 for 10 agents, 21,000 for 50 agents, and 0.27 in a stream of a million payments.](.github/images/gas.webp)
 
 A blade is as high as the gas of one payment, and what grows from one root shares one signature. A signature with ML-DSA-65, a
 post-quantum algorithm, has 3,309 bytes, 51 times as many as that of an ordinary wallet, so a payment that is signed with it costs
@@ -41,8 +41,8 @@ ordinary wallet. This was measured on a local chain, see [all gas costs](contrac
 ![Strands of seaweed in a current, drawn with 1,048,576 pixels, each of them white or blue.](.github/images/stream.png)
 
 When an agent buys many small things from the same seller, it signs only at the beginning. One transaction reserves the money, for
-221,000 gas. After that, a payment is one hash, which the seller can check without the chain. One transaction at the end claims all
-of them. For 1,048,576 payments, it costs 76,500 gas.
+209,000 gas. After that, a payment is one hash, which the seller can check without the chain. One transaction at the end claims all
+of them. For 1,048,576 payments, it costs 76,300 gas.
 
 The picture has as many pixels as this stream has payments, one for each. A pixel is white if the hash of its payment is below the
 brightness of the drawing at this point, and blue if not. The hashes come from this library, for a stream whose id and seed are zero.
@@ -53,7 +53,7 @@ An owner adds an agent with a limit of 10 dollars a day, 2 of them guaranteed. T
 
 ```typescript
 const limits = { cap: 10_000_000n, floor: 2_000_000n, expiry: now + 30 * day }
-const draft = vault.draft(0).addNode(0, limits, agent.authority, hashOf(agentSecret), node)
+const draft = vault.draft(0).addNode(0, limits, agent.authority, stopHashOf(0, agentSecret), node)
 await vault.send(owner, draft)
 
 await vault.send(agent, vault.draft(node).pay(shop, 250_000n)) // 0.25 dollars

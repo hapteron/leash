@@ -85,7 +85,7 @@ contract RequestsTest is LeashTest {
     }
 
     function _payFrom(uint256 v, uint256 amount) private pure returns (bytes memory) {
-        return abi.encodeCall(Leash.pay, (uint40(v), SHOP, uint80(amount)));
+        return abi.encodeCall(Leash.pay, (uint32(v), SHOP, uint80(amount)));
     }
 
     function _refused(ERC2771Forwarder.ForwardRequestData memory r) private {
@@ -102,10 +102,10 @@ contract RequestsTest is LeashTest {
     /// @dev An existing wallet needs no signature for the vault. It simply calls it, as any other contract.
     function test_accounts_can_call_the_vault_themselves() public {
         vm.prank(_account(_key(classic)));
-        vault.pay(uint40(classic), SHOP, 1e6);
+        vault.pay(uint32(classic), SHOP, 1e6);
         SmartAccount wallet = new SmartAccount();
         uint256 v = vault.size();
-        _do(0, abi.encodeCall(IActions.addNode, (0, 0, 10e6, 0, uint40(block.timestamp + 1 days), address(wallet), 0)));
+        _do(0, abi.encodeCall(IActions.addNode, (0, 0, 10e6, 0, uint32(block.timestamp + 1 days), address(wallet), 0)));
         assertTrue(vault.node(v).status.classical);
         wallet.run(address(vault), _payFrom(v, 2e6));
         assertEq(usd.balanceOf(SHOP), 3e6);
@@ -121,7 +121,7 @@ contract RequestsTest is LeashTest {
         forwarder.execute(r);
         // nobody else can use the node
         vm.expectRevert(abi.encodeWithSelector(Leash.OtherAuthority.selector, v));
-        vault.pay(uint40(v), SHOP, 1);
+        vault.pay(uint32(v), SHOP, 1);
     }
 
     /// @dev Whoever is not the forwarder cannot name another sender by adding an address to a call.
@@ -232,26 +232,37 @@ contract RequestsTest is LeashTest {
         uint256 helper = _addNode(agent, agent, 10e6, 0);
         // the agent stops itself and then asks for one more thing
         bytes[] memory calls = _two(
-            abi.encodeCall(Leash.stopNode, (uint40(agent), uint40(agent))),
-            abi.encodeCall(Leash.restrictPayees, (uint40(agent), uint40(helper), true))
+            abi.encodeCall(Leash.stopNode, (uint32(agent), uint32(agent))),
+            abi.encodeCall(Leash.restrictPayees, (uint32(agent), uint32(helper), true))
         );
         vm.prank(_account(_key(agent)));
         vm.expectRevert(abi.encodeWithSelector(Leash.NotActive.selector, agent));
         vault.multicall(calls);
     }
 
+    /// @dev Whoever has the key of a node can see the request that stops it before it is carried out.
+    function test_a_node_cannot_block_a_list_that_stops_it() public {
+        uint256 other = _addNode(0, 0, 50e6, 0);
+        bytes[] memory calls =
+            _two(abi.encodeCall(Leash.stopNode, (0, uint32(agent))), abi.encodeCall(Leash.stopNode, (0, uint32(other))));
+        ERC2771Forwarder.ForwardRequestData memory r = _signed(_key(0), abi.encodeCall(vault.multicall, (calls)));
+        _do(agent, abi.encodeCall(IActions.stopNode, (uint32(agent)))); // first
+        forwarder.execute(r);
+        assertTrue(vault.node(other).status.stopped);
+    }
+
     /// @dev Otherwise anyone could use up a request by sending it at a moment when it fails.
     function test_a_request_that_fails_is_not_used_up() public {
         ERC2771Forwarder.ForwardRequestData[] memory list = new ERC2771Forwarder.ForwardRequestData[](1);
         list[0] = _signed(_key(agent), _payFrom(agent, 1e6));
-        _do(0, abi.encodeCall(IActions.restrictPayees, (uint40(agent), true)));
+        _do(0, abi.encodeCall(IActions.restrictPayees, (uint32(agent), true)));
         vm.startPrank(address(0xBAD));
         try forwarder.executeBatch(list, payable(address(0xBAD))) {} catch {}
         try forwarder.executeBatch(list, payable(address(0))) {} catch {}
         try forwarder.execute(list[0]) {} catch {}
         vm.stopPrank();
         assertEq(forwarder.nonces(list[0].from), 0);
-        _do(0, abi.encodeCall(IActions.restrictPayees, (uint40(agent), false)));
+        _do(0, abi.encodeCall(IActions.restrictPayees, (uint32(agent), false)));
         forwarder.executeBatch(list, payable(address(0)));
         assertEq(usd.balanceOf(SHOP), 1e6);
     }
@@ -278,7 +289,7 @@ contract RequestsTest is LeashTest {
 
     function test_new_keys_replace_old_ones() public {
         Key memory fresh = Key(false, 4242);
-        _do(0, abi.encodeCall(IActions.setAuthority, (uint40(agent), _id(fresh))));
+        _do(0, abi.encodeCall(IActions.setAuthority, (uint32(agent), _id(fresh))));
         assertEq(vault.node(agent).authority, _account(fresh));
         _fails(agent, _pay(SHOP, 1e6), abi.encodeWithSelector(Leash.OtherAuthority.selector, agent));
         keys[address(vault)][agent] = fresh;
@@ -470,9 +481,9 @@ contract RequestsTest is LeashTest {
     /// same signature.
     function test_a_new_key_counts_at_once() public {
         Key memory k = _key(0);
-        _do(0, abi.encodeCall(IActions.setAuthority, (uint40(agent), _id(k))));
+        _do(0, abi.encodeCall(IActions.setAuthority, (uint32(agent), _id(k))));
         bytes[] memory calls =
-            _two(abi.encodeCall(Leash.setAuthority, (0, uint40(agent), _id(Key(false, 5)))), _payFrom(agent, 1e6));
+            _two(abi.encodeCall(Leash.setAuthority, (0, uint32(agent), _id(Key(false, 5)))), _payFrom(agent, 1e6));
         vm.expectEmit();
         emit Leash.Skipped(1, Leash.OtherAuthority.selector);
         forwarder.execute(_signed(k, abi.encodeCall(Leash.tryMulticall, (GAS_EACH, calls))));
@@ -485,7 +496,7 @@ contract RequestsTest is LeashTest {
         (Key memory k, uint256 first) = _agentsWithSameKey(2);
         bytes[] memory many = new bytes[](8);
         for (uint160 i; i < 8; ++i) {
-            many[i] = abi.encodeCall(Leash.pay, (uint40(first + 1), i == 0 ? SHOP : address(0xbeef00 + i), 1e5));
+            many[i] = abi.encodeCall(Leash.pay, (uint32(first + 1), i == 0 ? SHOP : address(0xbeef00 + i), 1e5));
         }
         bytes[] memory calls = _two(_payFrom(first, 1e6), abi.encodeCall(vault.multicall, (many)));
         uint256 all = 1.1e6; // what the shop gets if nothing is skipped
@@ -549,7 +560,7 @@ contract RequestsTest is LeashTest {
         uint256 first = vault.size() - 1;
         bytes[] memory many = new bytes[](8);
         for (uint160 i; i < 8; ++i) {
-            many[i] = abi.encodeCall(Leash.pay, (uint40(first), i == 0 ? SHOP : address(0xbeef00 + i), 1e5));
+            many[i] = abi.encodeCall(Leash.pay, (uint32(first), i == 0 ? SHOP : address(0xbeef00 + i), 1e5));
         }
         bytes[] memory calls = _one(bytes.concat(abi.encodeCall(vault.multicall, (many)), new bytes(20_000)));
         uint256 snapshot = vm.snapshotState();
@@ -597,7 +608,7 @@ contract RequestsTest is LeashTest {
         uint256 snapshot = vm.snapshotState();
         forwarder.execute(first);
         // reading works also while the vault is locked, so one of the two calls would succeed
-        bytes[] memory calls = _two(abi.encodeCall(Leash.stopNode, (0, uint40(agent))), abi.encodeCall(vault.size, ()));
+        bytes[] memory calls = _two(abi.encodeCall(Leash.stopNode, (0, uint32(agent))), abi.encodeCall(vault.size, ()));
         ERC2771Forwarder.ForwardRequestData memory second =
             _signed(_key(0), abi.encodeCall(Leash.tryMulticall, (GAS_EACH, calls)));
         vm.revertToState(snapshot);
@@ -625,8 +636,8 @@ contract RequestsTest is LeashTest {
         uint256 v = vault.size();
         Key memory fresh = Key(false, 4711);
         bytes[] memory calls = _two(
-            abi.encodeCall(Leash.addNode, (0, 0, uint40(v), 40e6, 0, uint40(block.timestamp + 1 days), _authority(fresh), 0)),
-            abi.encodeCall(Leash.restrictPayees, (0, uint40(v), true))
+            abi.encodeCall(Leash.addNode, (0, 0, uint32(v), 40e6, 0, uint32(block.timestamp + 1 days), _authority(fresh), 0)),
+            abi.encodeCall(Leash.restrictPayees, (0, uint32(v), true))
         );
         ERC2771Forwarder.ForwardRequestData memory r = _signed(_key(0), abi.encodeCall(vault.multicall, (calls)));
         uint256 snapshot = vm.snapshotState();
@@ -658,7 +669,7 @@ contract RequestsTest is LeashTest {
         assertEq(usd.balanceOf(SHOP), 3e6);
         vm.revertToState(snapshot);
         // one that is valid, but whose call fails, must neither be used up nor be skipped without a word
-        _do(0, abi.encodeCall(IActions.setLimits, (uint40(who[1]), 0, 0, uint40(block.timestamp + 1 days))));
+        _do(0, abi.encodeCall(IActions.setLimits, (uint32(who[1]), 0, 0, uint32(block.timestamp + 1 days))));
         vm.expectRevert(Errors.FailedCall.selector);
         forwarder.executeBatch(list, payable(address(this)));
         assertEq(usd.balanceOf(SHOP), 0);

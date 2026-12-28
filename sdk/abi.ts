@@ -46,8 +46,8 @@ export const leashAbi = [
      },
      {
       "name": "expiry",
-      "type": "uint40",
-      "internalType": "uint40"
+      "type": "uint32",
+      "internalType": "uint32"
      },
      {
       "name": "stopHash",
@@ -85,18 +85,18 @@ export const leashAbi = [
   "inputs": [
    {
     "name": "by",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "p",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "next",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "cap",
@@ -110,8 +110,8 @@ export const leashAbi = [
    },
    {
     "name": "expiry",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "authority",
@@ -133,13 +133,13 @@ export const leashAbi = [
   "inputs": [
    {
     "name": "by",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "v",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "payee",
@@ -321,25 +321,6 @@ export const leashAbi = [
  },
  {
   "type": "function",
-  "name": "hashOf",
-  "inputs": [
-   {
-    "name": "secret",
-    "type": "bytes32",
-    "internalType": "bytes32"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "bytes32",
-    "internalType": "bytes32"
-   }
-  ],
-  "stateMutability": "pure"
- },
- {
-  "type": "function",
   "name": "isTrustedForwarder",
   "inputs": [
    {
@@ -438,7 +419,7 @@ export const leashAbi = [
   ],
   "outputs": [
    {
-    "name": "",
+    "name": "n",
     "type": "tuple",
     "internalType": "struct Leash.Node",
     "components": [
@@ -449,8 +430,8 @@ export const leashAbi = [
       "components": [
        {
         "name": "parent",
-        "type": "uint40",
-        "internalType": "uint40"
+        "type": "uint32",
+        "internalType": "uint32"
        },
        {
         "name": "depth",
@@ -474,8 +455,8 @@ export const leashAbi = [
        },
        {
         "name": "expiry",
-        "type": "uint40",
-        "internalType": "uint40"
+        "type": "uint32",
+        "internalType": "uint32"
        },
        {
         "name": "epoch",
@@ -547,12 +528,25 @@ export const leashAbi = [
  },
  {
   "type": "function",
+  "name": "oneTimePayments",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
   "name": "pay",
   "inputs": [
    {
     "name": "by",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "payee",
@@ -638,8 +632,8 @@ export const leashAbi = [
     "components": [
      {
       "name": "node",
-      "type": "uint40",
-      "internalType": "uint40"
+      "type": "uint32",
+      "internalType": "uint32"
      },
      {
       "name": "epoch",
@@ -726,8 +720,8 @@ export const leashAbi = [
   "inputs": [
    {
     "name": "by",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "salt",
@@ -764,8 +758,8 @@ export const leashAbi = [
   "inputs": [
    {
     "name": "by",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "salt",
@@ -825,13 +819,13 @@ export const leashAbi = [
   "inputs": [
    {
     "name": "by",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "v",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "on",
@@ -848,13 +842,13 @@ export const leashAbi = [
   "inputs": [
    {
     "name": "by",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "v",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "authority",
@@ -871,13 +865,13 @@ export const leashAbi = [
   "inputs": [
    {
     "name": "by",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "v",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "cap",
@@ -891,8 +885,8 @@ export const leashAbi = [
    },
    {
     "name": "expiry",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    }
   ],
   "outputs": [],
@@ -904,13 +898,13 @@ export const leashAbi = [
   "inputs": [
    {
     "name": "by",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "v",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "stopHash",
@@ -941,8 +935,8 @@ export const leashAbi = [
   "outputs": [
    {
     "name": "",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    }
   ],
   "stateMutability": "view"
@@ -953,13 +947,13 @@ export const leashAbi = [
   "inputs": [
    {
     "name": "by",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    },
    {
     "name": "v",
-    "type": "uint40",
-    "internalType": "uint40"
+    "type": "uint32",
+    "internalType": "uint32"
    }
   ],
   "outputs": [],
@@ -1474,17 +1468,6 @@ export const leashAbi = [
  },
  {
   "type": "error",
-  "name": "AlreadyStopped",
-  "inputs": [
-   {
-    "name": "node",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ]
- },
- {
-  "type": "error",
   "name": "BadLimits",
   "inputs": []
  },
@@ -1517,6 +1500,11 @@ export const leashAbi = [
  {
   "type": "error",
   "name": "FailedCall",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "NoOneTimePayments",
   "inputs": []
  },
  {
@@ -2271,8 +2259,8 @@ export const factoryAbi = [
      },
      {
       "name": "expiry",
-      "type": "uint40",
-      "internalType": "uint40"
+      "type": "uint32",
+      "internalType": "uint32"
      },
      {
       "name": "stopHash",
@@ -2384,8 +2372,8 @@ export const factoryAbi = [
      },
      {
       "name": "expiry",
-      "type": "uint40",
-      "internalType": "uint40"
+      "type": "uint32",
+      "internalType": "uint32"
      },
      {
       "name": "stopHash",
@@ -2481,17 +2469,6 @@ export const factoryAbi = [
  },
  {
   "type": "error",
-  "name": "AlreadyStopped",
-  "inputs": [
-   {
-    "name": "node",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ]
- },
- {
-  "type": "error",
   "name": "BadLimits",
   "inputs": []
  },
@@ -2524,6 +2501,11 @@ export const factoryAbi = [
  {
   "type": "error",
   "name": "FailedCall",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "NoOneTimePayments",
   "inputs": []
  },
  {

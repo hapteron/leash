@@ -41,7 +41,9 @@ export type Settings = {
   pqOnly: boolean
   cap: bigint
   expiry: number
+  /** `stopHashOf(0, secret)` */
   stopHash: Hex
+  /** `emergencyHashOf(secret)`, with another secret */
   emergencyHash: Hex
 }
 
@@ -113,7 +115,7 @@ const MOST_BLOCKS = 10_000n
 const ATTEMPTS = 5
 
 /**
- * How much gas a draft may use. A payment 32 levels below the owner takes about 400,000, and more calls much less each. This is
+ * How much gas a draft may use. A payment 32 levels below the owner takes at most 350,000, and more calls much less each. This is
  * far more, because a draft that finds too little is skipped, and the price of storage on the chain may rise.
  */
 const gasFor = (calls: number) => 2_000_000n + 200_000n * BigInt(calls)

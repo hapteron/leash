@@ -132,7 +132,7 @@ contract Handler is LeashTest {
         if (amount == 0) return;
         bytes32 id = vault.reservationId(v, bytes32(nextNonce));
         uint40 expiry = uint40(block.timestamp + 6 hours);
-        _do(v, abi.encodeCall(IActions.reserveOneTimePayment, (PAYEE, uint80(amount), expiry, _hash(id))));
+        _do(v, abi.encodeCall(IActions.reserveOneTimePayment, (PAYEE, uint80(amount), expiry, _paymentHash(id))));
         entries.push(Entry(id, v, vault.epoch(), 0, 0, true, false, expiry, uint80(amount)));
         own[v][vault.epoch()] += amount;
     }
@@ -173,7 +173,7 @@ contract Handler is LeashTest {
         Leash.Limits memory l = vault.node(v).limits;
         floor = bound(floor, l.childFloors, l.childFloors > 60e6 ? l.childFloors : 60e6);
         cap = v == 0 ? floor : bound(cap, floor, 150e6);
-        _can(0, abi.encodeCall(IActions.setLimits, (uint40(v), uint80(cap), uint80(floor), uint40(block.timestamp + 20 days))));
+        _can(0, abi.encodeCall(IActions.setLimits, (uint32(v), uint80(cap), uint80(floor), uint32(block.timestamp + 20 days))));
     }
 
     function stopWithSecret(uint256 v, uint256 chance) external counted("stopWithSecret") {

@@ -31,7 +31,7 @@ contract OneTimePaymentsTest is LeashTest {
     }
 
     function _reserve(uint256 amount) private returns (bytes32 id) {
-        return _do(agent, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, uint80(amount), expiry, _hash(SECRET))));
+        return _do(agent, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, uint80(amount), expiry, _paymentHash(SECRET))));
     }
 
     /// @dev What an x402 facilitator does with the shop's payment payload.
@@ -97,7 +97,7 @@ contract OneTimePaymentsTest is LeashTest {
     /// @dev A stream has its root in the field that holds the hash of the secret of a one-time payment. ERC-1271 must not accept
     /// it.
     function test_a_stream_is_not_a_one_time_payment() public {
-        bytes32 id = _do(agent, abi.encodeCall(IActions.reserveStream, (SHOP, 1e6, expiry, 3, 0, _hash(SECRET))));
+        bytes32 id = _do(agent, abi.encodeCall(IActions.reserveStream, (SHOP, 1e6, expiry, 3, 0, _paymentHash(SECRET))));
         bytes32 hash = vault.oneTimePaymentDigest(id);
         assertEq(vault.isValidSignature(hash, _oneTimeSignature(id, SECRET)), bytes4(0xffffffff));
         bytes32 payment = _reserve(1e6);
@@ -135,7 +135,8 @@ contract OneTimePaymentsTest is LeashTest {
     /// @dev A shop whose account is a post-quantum key cannot call the vault. It signs, and somebody else sends it.
     function test_a_shop_can_give_a_payment_back_with_a_signature() public {
         Key memory shop = Key(false, 99);
-        bytes32 id = _do(agent, abi.encodeCall(IActions.reserveOneTimePayment, (_authority(shop), 3e6, expiry, _hash(SECRET))));
+        bytes32 id =
+            _do(agent, abi.encodeCall(IActions.reserveOneTimePayment, (_authority(shop), 3e6, expiry, _paymentHash(SECRET))));
         forwarder.execute(_signed(shop, abi.encodeCall(Leash.release, (id))));
         assertEq(vault.available(agent), 50e6);
     }
@@ -170,12 +171,12 @@ contract OneTimePaymentsTest is LeashTest {
     }
 
     function test_payee_restrictions_apply_to_reservations() public {
-        _do(0, abi.encodeCall(IActions.restrictPayees, (uint40(agent), true)));
+        _do(0, abi.encodeCall(IActions.restrictPayees, (uint32(agent), true)));
         bytes memory no = abi.encodeWithSelector(Leash.PayeeNotAllowed.selector, agent, SHOP);
-        _fails(agent, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, 1e6, expiry, _hash(SECRET))), no);
+        _fails(agent, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, 1e6, expiry, _paymentHash(SECRET))), no);
         _fails(agent, abi.encodeCall(IActions.reserveStream, (SHOP, 1, expiry, 3, 0, 0)), no);
         _fails(agent, _pay(SHOP, 1e6), no);
-        _do(0, abi.encodeCall(IActions.allowPayee, (uint40(agent), SHOP, true)));
+        _do(0, abi.encodeCall(IActions.allowPayee, (uint32(agent), SHOP, true)));
         _collect(_reserve(3e6), SHOP, 3e6, SECRET);
     }
 
@@ -187,7 +188,9 @@ contract OneTimePaymentsTest is LeashTest {
         vault = _create(s);
         plain.mint(address(vault), 100e6);
         vault.recordDeposit();
-        assertFalse(_can(0, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, 1e6, expiry, 0))));
+        assertFalse(vault.oneTimePayments());
+        bytes memory no = abi.encodeWithSelector(Leash.NoOneTimePayments.selector);
+        _fails(0, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, 1e6, expiry, 0)), no);
         _do(0, _pay(SHOP, 1e6));
         assertEq(plain.balanceOf(SHOP), 1e6);
     }

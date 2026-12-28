@@ -13,6 +13,8 @@ import {Multicall} from "@openzeppelin/contracts/utils/Multicall.sol";
 import {Context} from "@openzeppelin/contracts/utils/Context.sol";
 import {HashChains} from "./HashChains.sol";
 import {IERC3009} from "./IERC3009.sol";
+import {FundsState, newFundsState} from "./FundsState.sol";
+import {NodeState, newNodeState} from "./NodeState.sol";
 import {Signers} from "./Signers.sol";
 
 /// @title LEASH
@@ -27,7 +29,8 @@ import {Signers} from "./Signers.sol";
 /// vault itself, or it signs a request that anybody may send through the forwarder.
 ///
 /// @dev Implements `Tree.step` of lean/Leash/Spec.lean, function by function. The theorems named in the comments are about
-/// that specification; test/Conformance.t.sol checks this contract against it.
+/// that specification; test/Conformance.t.sol checks this contract against it. A payment is computed in a shorter way than in the
+/// specification, with the same result: lean/Leash/OneWalk.lean.
 contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient {
     using SafeCast for uint256;
     using SafeERC20 for IERC20;
@@ -40,20 +43,20 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         uint8 maxDepth;
         bool pqOnly; //               refuse nodes whose authority a quantum computer could forge
         uint80 cap; //                the root's cap per epoch
-        uint40 expiry; //             from then on, all nodes are inactive unless the owner sets a later time
-        bytes32 stopHash; //          hash of the secret that stops the root
-        bytes32 emergencyHash; //     hash of the emergency secret
+        uint32 expiry; //             from then on, all nodes are inactive unless the owner sets a later time, at most in 2106
+        bytes32 stopHash; //          `_hashOf(STOP, 0, secret)` of the secret that stops the root
+        bytes32 emergencyHash; //     `_hashOf(EMERGENCY, 0, secret)` of the emergency secret
     }
 
     struct Status {
-        uint40 parent;
+        uint32 parent;
         uint8 depth;
         bool stopped;
         bool restricted;
         bool classical;
-        uint40 expiry;
-        uint32 epoch;
-        uint80 used;
+        uint32 expiry;
+        uint32 epoch; // of its last payment
+        uint80 used; //  what counted against its cap in that epoch
     }
 
     struct Limits {
@@ -62,11 +65,23 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         uint80 childFloors; // the sum of the floors of its children, without those that were stopped
     }
 
+    /// @notice What `node` returns.
     struct Node {
         Status status;
         Limits limits;
         address authority; // the account that acts for it
         bytes32 stopHash; // hash of the secret that stops it
+    }
+
+    /// @dev How a node is stored. A payment needs only the first slot of each node on the way up, and in the first payment of an
+    /// epoch also the second.
+    struct Stored {
+        NodeState state;
+        Limits limits;
+        address authority;
+        uint8 depth;
+        bool classical;
+        bytes32 stopHash;
     }
 
     enum Kind {
@@ -77,7 +92,7 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
 
     /// @notice Money set aside for one payee, who collects it later.
     struct Reservation {
-        uint40 node;
+        uint32 node;
         uint32 epoch;
         uint40 expiry;
         Kind kind;
@@ -87,7 +102,7 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         uint80 left;
         address payee;
         uint80 price; // per unit of a stream
-        bytes32 commitment; // Merkle root of a stream, or hash of the secret of a one-time payment
+        bytes32 commitment; // Merkle root of a stream, or `_hashOf(PAYMENT, 0, secret)` for a one-time payment
     }
 
     struct Funds {
@@ -100,6 +115,11 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         "TransferWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)"
     );
 
+    // What a secret is for, see `_hashOf`.
+    bytes32 private constant STOP = "stop";
+    bytes32 private constant EMERGENCY = "emergency";
+    bytes32 private constant PAYMENT = "payment";
+
     Signers public immutable signers;
     IERC20 public immutable token;
     address public immutable emergencyAddress;
@@ -108,11 +128,13 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     uint256 public immutable maxDepth;
     bool public immutable pqOnly;
     bytes32 public immutable emergencyHash;
+    /// @notice Whether the token has EIP-3009, and so whether there are one-time payments.
+    bool public immutable oneTimePayments;
 
-    Funds private _funds;
+    FundsState private _funds;
     uint112 public reserved; // the sum of `left` over all reservations
-    uint40 public size;
-    mapping(uint256 node => Node) private _nodes;
+    uint32 public size;
+    mapping(uint256 node => Stored) private _nodes;
     mapping(uint256 node => mapping(address payee => bool)) public allowed;
     mapping(bytes32 id => Reservation) private _reservations;
 
@@ -143,7 +165,6 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     error AlreadyReserved(bytes32 id);
     error NotAbove(uint256 by, uint256 node);
     error NotActive(uint256 node); //         stopped or expired, itself or a node above it
-    error AlreadyStopped(uint256 node);
     error PayeeNotAllowed(uint256 node, address payee);
     error OverCap(uint256 node);
     error NotEnoughFunds();
@@ -155,11 +176,12 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     error TooEarly(uint256 expiry);
     error TooLong(); //                       a reservation may not last longer than `maxTerm`
     error OtherNumber(uint256 next); //       the new node would get this number
+    error NoOneTimePayments(); //             the token does not have EIP-3009
 
     constructor(Settings memory s, address authority, Signers signers_, address forwarder) ERC2771Context(forwarder) {
         if (address(s.token).code.length == 0 || s.period < 60 || s.maxDepth > 32) revert BadSettings();
-        // With any of these, the emergency withdrawal would lose the money or never work, or stopping the root would tell its
-        // secret to everybody.
+        // With any of these, the emergency withdrawal would lose the money or never work. Hashes for the two purposes are never the
+        // same, so if they are, one of them was made for the wrong one.
         if (s.emergencyAddress == address(0) || s.emergencyAddress == address(s.token)) revert BadSettings();
         if (s.emergencyHash == 0 || s.emergencyHash == s.stopHash) revert BadSettings();
         if (!signers_.isPostQuantum(authority)) revert PostQuantumOnly();
@@ -171,9 +193,12 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         maxDepth = s.maxDepth;
         pqOnly = s.pqOnly;
         emergencyHash = s.emergencyHash;
+        (bool ok, bytes memory answer) =
+            address(s.token).staticcall(abi.encodeCall(IERC3009.authorizationState, (address(this), 0)));
+        oneTimePayments = ok && answer.length == 32;
         size = 1;
-        Node storage root = _nodes[0];
-        root.status.expiry = s.expiry;
+        Stored storage root = _nodes[0];
+        root.state = newNodeState(0, s.expiry).withLeft(s.cap, 0, 0);
         root.limits = Limits(s.cap, s.cap, 0);
         root.authority = authority;
         root.stopHash = s.stopHash;
@@ -185,9 +210,17 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
 
     /// @dev The caller is whoever sent the transaction. If it came through the forwarder, it is whoever signed the request.
     modifier onlyAuthority(uint256 by) {
-        if (by >= size) revert NoSuchNode(by);
-        if (_msgSender() != _nodes[by].authority) revert OtherAuthority(by);
+        _requireAuthority(by);
         _;
+    }
+
+    /// @dev A node that does not exist has the authority 0, for which nobody can act.
+    function _requireAuthority(uint256 by) private view {
+        address sender = _msgSender();
+        if (sender == address(0) || sender != _nodes[by].authority) {
+            if (!_nodes[by].state.exists()) revert NoSuchNode(by);
+            revert OtherAuthority(by);
+        }
     }
 
     /// @notice Like `multicall`, but a call that fails is skipped. One signature can so cover independent calls for many
@@ -198,12 +231,14 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     /// the smallest amount of gas would find one at which every call is skipped. Choose far more than a call needs: what is not
     /// used costs nothing, and with a number that is just enough, whoever sends the request decides what is skipped.
     function tryMulticall(uint256 gasEach, bytes[] calldata data) external nonReentrantView {
-        bytes memory context = msg.sender == _msgSender() ? bytes("") : msg.data[msg.data.length - _contextSuffixLength():];
+        // The forwarder adds the account that signed at the end of the calldata. Every call in the list has to end with it too.
+        bytes memory context = isTrustedForwarder(msg.sender) ? msg.data[msg.data.length - _contextSuffixLength():] : bytes("");
         bool any;
         for (uint256 i; i < data.length; ++i) {
             bytes memory input = bytes.concat(data[i], context); // before the gas is checked, because it costs gas
             // A call gets at most 63/64 of what is left here (EIP-150). The 1,000 are more than what the call itself costs.
-            if (gasleft() - gasleft() / 64 < gasEach + 1000) revert TooLittleGas();
+            uint256 gas = gasleft();
+            if (gas - gas / 64 < gasEach + 1000) revert TooLittleGas();
             bool done;
             bytes4 err;
             // Solidity would copy the whole reason of a failure, and a foreign token can fail with a very long one.
@@ -218,25 +253,25 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         if (!any) revert NothingToDo();
     }
 
-    function pay(uint40 by, address payee, uint80 amount) external nonReentrant onlyAuthority(by) {
+    function pay(uint32 by, address payee, uint80 amount) external nonReentrant onlyAuthority(by) {
         _spend(by, payee, amount);
         emit Paid(by, payee, amount);
         token.safeTransfer(payee, amount);
     }
 
-    function reserveOneTimePayment(uint40 by, bytes32 salt, address payee, uint80 amount, uint40 expiry, bytes32 secretHash)
+    function reserveOneTimePayment(uint32 by, bytes32 salt, address payee, uint80 amount, uint40 expiry, bytes32 secretHash)
         external
-        nonReentrant
+        nonReentrantView
         onlyAuthority(by)
     {
         bytes32 id = reservationId(by, salt);
-        // Also refuses tokens without EIP-3009, with which a one-time payment could be neither collected nor released.
-        if (IERC3009(address(token)).authorizationState(address(this), id)) revert NothingToDo();
+        // Without EIP-3009, a one-time payment could be neither collected nor released.
+        if (!oneTimePayments) revert NoOneTimePayments();
         _reserve(id, Reservation(by, epoch(), expiry, Kind.OneTime, 0, 0, 0, amount, payee, 0, secretHash));
     }
 
     function reserveStream(
-        uint40 by,
+        uint32 by,
         bytes32 salt,
         address payee,
         uint80 price,
@@ -244,7 +279,7 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         uint16 chainLength,
         uint8 treeHeight,
         bytes32 root
-    ) external nonReentrant onlyAuthority(by) {
+    ) external nonReentrantView onlyAuthority(by) {
         if (treeHeight > 31) revert BadLimits();
         uint256 units = uint256(chainLength) << treeHeight;
         if (units > type(uint32).max) revert BadLimits();
@@ -257,93 +292,101 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
 
     /// @param next The number that the new node has to get, which is `size`. If another node was added first, it reverts. 0 means
     /// any number. Whoever signs this together with calls that name the new node needs it: they would change another node.
+    /// @param stopHash `_hashOf(STOP, p, secret)` of the secret that stops the new node.
     function addNode(
-        uint40 by,
-        uint40 p,
-        uint40 next,
+        uint32 by,
+        uint32 p,
+        uint32 next,
         uint80 cap,
         uint80 floor,
-        uint40 expiry,
+        uint32 expiry,
         address authority,
         bytes32 stopHash
-    ) external nonReentrant onlyAuthority(by) {
+    ) external nonReentrantView onlyAuthority(by) {
         _requireAbove(by, p);
         if (!_active(p)) revert NotActive(p); // then `by`, which is on the path, is active too
-        Node storage parent = _nodes[p];
+        Limits memory above = _nodes[p].limits;
+        uint256 childFloors = uint256(above.childFloors) + floor;
         if (floor > cap) revert BadLimits();
-        if (uint256(parent.limits.childFloors) + floor > parent.limits.floor) revert ChildFloorsTooHigh(p);
-        uint8 depth = parent.status.depth + 1;
+        if (childFloors > above.floor) revert ChildFloorsTooHigh(p);
+        uint8 depth = _nodes[p].depth + 1;
         if (depth > maxDepth) revert TooDeep();
-        uint32 e = epoch();
-        uint40 v = size++;
+        uint32 v = size++;
         if (next != 0 && next != v) revert OtherNumber(v);
         bool classical = _classical(authority);
-        _nodes[v] = Node({
-            status: Status(p, depth, false, false, classical, expiry, e, 0),
+        uint256 e = epoch();
+        _nodes[v] = Stored({
+            state: newNodeState(p, expiry).withLeft(cap, floor, e),
             limits: Limits(cap, floor, 0),
             authority: authority,
+            depth: depth,
+            classical: classical,
             stopHash: stopHash
         });
-        _charge(p, floor, _fundsAt(e), e);
-        _replaceChildFloor(p, 0, floor, e);
+        if (floor != 0) {
+            _charge(p, floor, e);
+            _setChildFloors(p, childFloors, e);
+        }
         emit NodeAdded(v, p, cap, floor, expiry);
         emit AuthoritySet(v, authority, classical);
     }
 
-    function setLimits(uint40 by, uint40 v, uint80 cap, uint80 floor, uint40 expiry) external nonReentrant onlyAuthority(by) {
+    function setLimits(uint32 by, uint32 v, uint80 cap, uint80 floor, uint32 expiry) external nonReentrantView onlyAuthority(by) {
         _requireMayChange(by, v);
         _requireNotStopped(v);
-        Node storage n = _nodes[v];
-        uint256 old = n.limits.floor;
-        if (floor > cap || floor < n.limits.childFloors || (v == 0 && floor != cap)) revert BadLimits();
-        uint32 e = epoch();
-        uint256 used = _used(n.status, n.limits, e);
-        n.limits.cap = cap;
-        n.limits.floor = floor;
-        n.status.expiry = expiry;
+        NodeState s = _nodes[v].state;
+        Limits memory old = _nodes[v].limits;
+        if (floor > cap || floor < old.childFloors || (v == 0 && floor != cap)) revert BadLimits();
+        Limits memory l = Limits(cap, floor, old.childFloors);
+        _nodes[v].limits = l;
+        _nodes[v].state = _withUsed(v, s.withExpiry(expiry), l, _usedOf(v, s, old), s.epoch());
         emit LimitsSet(v, cap, floor, expiry);
-        if (v == 0) return;
-        uint256 p = n.status.parent;
-        if (uint256(_nodes[p].limits.childFloors) - old + floor > _nodes[p].limits.floor) revert ChildFloorsTooHigh(p);
-        uint256 was = Math.max(old, used);
+        if (v == 0 || floor == old.floor) return; // only the floor concerns the node above (`setLimits_same_floor`)
+        uint256 p = s.parent();
+        Limits memory above = _nodes[p].limits;
+        uint256 childFloors = uint256(above.childFloors) - old.floor + floor;
+        if (childFloors > above.floor) revert ChildFloorsTooHigh(p);
+        uint256 e = epoch();
+        uint256 used = _usedIn(v, s, old, e);
+        uint256 was = Math.max(old.floor, used);
         uint256 next = Math.max(floor, used);
-        _charge(p, Math.saturatingSub(next, was), _fundsAt(e), e);
-        _refund(p, Math.saturatingSub(was, next), e);
-        _replaceChildFloor(p, old, floor, e);
+        if (next > was) _charge(p, next - was, e);
+        else _refund(p, was - next, e);
+        _setChildFloors(p, childFloors, e);
     }
 
-    function setAuthority(uint40 by, uint40 v, address authority) external nonReentrant onlyAuthority(by) {
+    function setAuthority(uint32 by, uint32 v, address authority) external nonReentrantView onlyAuthority(by) {
         _requireMayChange(by, v);
         bool classical = _classical(authority);
         if (classical && v == 0) revert PostQuantumOnly();
         _nodes[v].authority = authority;
-        _nodes[v].status.classical = classical;
+        _nodes[v].classical = classical;
         emit AuthoritySet(v, authority, classical);
     }
 
-    function setStopHash(uint40 by, uint40 v, bytes32 stopHash) external nonReentrant onlyAuthority(by) {
+    /// @param stopHash `_hashOf(STOP, p, secret)`, where `p` is the parent of `v`.
+    function setStopHash(uint32 by, uint32 v, bytes32 stopHash) external nonReentrantView onlyAuthority(by) {
         _requireMayChange(by, v);
         _nodes[v].stopHash = stopHash;
         emit StopHashSet(v, stopHash);
     }
 
-    function restrictPayees(uint40 by, uint40 v, bool on) external nonReentrant onlyAuthority(by) {
+    function restrictPayees(uint32 by, uint32 v, bool on) external nonReentrantView onlyAuthority(by) {
         _requireMayChange(by, v);
-        _nodes[v].status.restricted = on;
+        _nodes[v].state = _nodes[v].state.withRestricted(on);
         emit PayeesRestricted(v, on);
     }
 
-    function allowPayee(uint40 by, uint40 v, address payee, bool ok) external nonReentrant onlyAuthority(by) {
+    function allowPayee(uint32 by, uint32 v, address payee, bool ok) external nonReentrantView onlyAuthority(by) {
         _requireMayChange(by, v);
         allowed[v][payee] = ok;
         emit PayeeAllowed(v, payee, ok);
     }
 
-    function stopNode(uint40 by, uint40 v) external nonReentrant onlyAuthority(by) {
+    function stopNode(uint32 by, uint32 v) external nonReentrantView onlyAuthority(by) {
         _requireAbove(by, v);
         _requireMayAct(by);
-        _stopNode(v);
-        emit NodeStopped(v, false);
+        _stopNode(v, false);
     }
 
     function withdraw(address to, uint112 amount) external nonReentrant onlyAuthority(0) {
@@ -370,31 +413,32 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     /// @notice Count tokens that were sent to the vault with a plain transfer. Anyone may call it.
     /// @dev If the token called the receiver of a one-time payment before it moves the money, the receiver could release the
     /// payment and count its money here while it leaves. So a token must not call anybody during a transfer.
-    function recordDeposit() external nonReentrant returns (uint256 amount) {
-        Funds memory f = _funds;
+    function recordDeposit() external nonReentrantView returns (uint256 amount) {
+        FundsState f = _funds;
         // A one-time payment that was collected but not released yet still counts as reserved. So this may count too
         // little, but never too much.
-        amount = Math.saturatingSub(token.balanceOf(address(this)), uint256(f.free) + reserved);
+        amount = Math.saturatingSub(token.balanceOf(address(this)), f.free() + reserved);
         if (amount == 0) return 0;
-        uint32 e = epoch();
-        _storeFunds(f.free + amount, _fundsAt(e) + amount, e);
+        uint256 e = epoch();
+        _funds = newFundsState(f.free() + amount, f.spentIn(e), e);
         emit DepositRecorded(amount);
     }
 
-    /// @notice Stop a node with its secret. Needs no signature. It also works if the node has expired, or if a node above it
-    /// has expired or was stopped.
-    function stopWithSecret(uint256 v, bytes32 secret) external nonReentrant {
-        if (v >= size) revert NoSuchNode(v);
-        if (hashOf(secret) != _nodes[v].stopHash) revert BadSecret();
-        _stopNode(v);
-        emit NodeStopped(v, true);
+    /// @notice Stop a node with its secret. Needs no signature. It also works if the node has expired, or if the node or one above it
+    /// was stopped before.
+    function stopWithSecret(uint256 v, bytes32 secret) external nonReentrantView {
+        NodeState s = _nodes[v].state;
+        if (!s.exists()) revert NoSuchNode(v);
+        if (_hashOf(STOP, s.parent(), secret) != _nodes[v].stopHash) revert BadSecret();
+        _stopNode(v, true);
     }
 
     /// @notice Send all free money to the emergency address. Needs no signature, so it works when the root's keys are lost
-    /// and when the chain's signature checks are switched off. Reservations stay as they are.
+    /// and when the chain's signature checks are switched off. Reservations stay as they are. Afterwards everybody knows the
+    /// secret, and can send later deposits to the same address. So nobody should pay into the vault any more.
     function emergencyWithdraw(bytes32 secret) external nonReentrant {
-        if (hashOf(secret) != emergencyHash) revert BadSecret();
-        uint256 amount = _funds.free;
+        if (_hashOf(EMERGENCY, 0, secret) != emergencyHash) revert BadSecret();
+        uint256 amount = _funds.free();
         _withdraw(emergencyAddress, amount);
         emit EmergencyWithdrawal(amount);
     }
@@ -425,24 +469,29 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     /// @notice Release a reservation that is finished: a one-time payment that was collected, a reservation that has expired, or
     /// one that its payee gives back. What is left of it returns to the budget it came from. For many of them there is
     /// `tryMulticall`: somebody else may have released one of them before.
-    function release(bytes32 id) external nonReentrant {
-        Reservation memory r = _reservations[id];
-        if (r.left == 0) revert NothingToDo();
+    function release(bytes32 id) external nonReentrantView {
+        Reservation storage r = _reservations[id];
+        uint80 left = r.left;
+        if (left == 0) revert NothingToDo();
         // The token knows whether a one-time payment was collected. If it was, the money has already left the vault.
         bool collected = r.kind == Kind.OneTime && IERC3009(address(token)).authorizationState(address(this), id);
         if (!collected && block.timestamp < r.expiry && _msgSender() != r.payee) revert TooEarly(r.expiry);
-        _reservations[id].left = 0;
-        reserved -= r.left;
+        r.left = 0;
+        reserved -= left;
         if (collected) {
-            emit Claimed(id, r.payee, r.left);
+            emit Claimed(id, r.payee, left);
             return;
         }
-        uint32 e = epoch();
-        uint256 limit = _fundsAt(e);
-        if (r.epoch == e) _refund(r.node, r.left, e);
-        else limit += r.left;
-        _storeFunds(uint256(_funds.free) + r.left, limit, e);
-        emit Released(id, r.node, r.left);
+        uint256 v = r.node;
+        uint256 e = epoch();
+        FundsState f = _funds;
+        uint256 spent = f.spentIn(e);
+        if (r.epoch == e) {
+            _refund(v, left, e);
+            spent -= left;
+        }
+        _funds = newFundsState(f.free() + left, spent, e);
+        emit Released(id, v, left);
     }
 
     // ------------------------------------------------------------------ one-time payments (x402)
@@ -455,23 +504,28 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         if (signature.length != 96) return 0xffffffff;
         (bytes32 tag, bytes32 id, bytes32 secret) = abi.decode(signature, (bytes32, bytes32, bytes32));
         Reservation memory r = _reservations[id];
-        bool good = tag == "LEASH" && r.kind == Kind.OneTime && r.left != 0 && hashOf(secret) == r.commitment
-            && hash == oneTimePaymentDigest(id);
+        bool good = tag == "LEASH" && r.kind == Kind.OneTime && r.left != 0 && _hashOf(PAYMENT, 0, secret) == r.commitment
+            && hash == _digest(id, r);
         return good ? IERC1271.isValidSignature.selector : bytes4(0xffffffff);
     }
 
     /// @notice The hash that the token asks the vault about when the one-time payment `id` is collected.
-    function oneTimePaymentDigest(bytes32 id) public view returns (bytes32) {
-        Reservation memory r = _reservations[id];
+    function oneTimePaymentDigest(bytes32 id) external view returns (bytes32) {
+        return _digest(id, _reservations[id]);
+    }
+
+    function _digest(bytes32 id, Reservation memory r) private view returns (bytes32) {
         return MessageHashUtils.toTypedDataHash(
             IERC3009(address(token)).DOMAIN_SEPARATOR(),
             keccak256(abi.encode(TRANSFER_TYPE, address(this), r.payee, uint256(r.left), uint256(0), uint256(r.expiry), id))
         );
     }
 
-    /// @notice Secrets are stored as this hash: those that stop a node, the emergency secret, and those of one-time payments.
-    function hashOf(bytes32 secret) public pure returns (bytes32) {
-        return keccak256(abi.encode(secret));
+    /// @dev The hash of a secret says what the secret is for, so that a hash that somebody copied from elsewhere does not fit. For a
+    /// node, `place` is its parent. Only the parent of a node and the nodes above it can choose its hash, and all of them can stop it
+    /// anyway (`copied_hash_gives_no_power`). Otherwise `place` is 0.
+    function _hashOf(bytes32 purpose, uint256 place, bytes32 secret) private pure returns (bytes32) {
+        return keccak256(abi.encode(purpose, place, secret));
     }
 
     // ------------------------------------------------------------------ views
@@ -483,11 +537,29 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     }
 
     function funds() external view returns (Funds memory) {
-        return _funds;
+        FundsState f = _funds;
+        uint256 e = f.epoch();
+        // forge-lint: disable-next-line(unsafe-typecast) - all three were checked when they were stored
+        return Funds(uint112(f.free()), uint112(f.free() + f.spentIn(e)), uint32(e));
     }
 
-    function node(uint256 v) external view returns (Node memory) {
-        return _nodes[v];
+    function node(uint256 v) external view returns (Node memory n) {
+        NodeState s = _nodes[v].state;
+        n.limits = _nodes[v].limits;
+        n.authority = _nodes[v].authority;
+        n.stopHash = _nodes[v].stopHash;
+        // forge-lint: disable-start(unsafe-typecast) - every field has as many bits as the number that is stored
+        n.status = Status({
+            parent: uint32(s.parent()),
+            depth: _nodes[v].depth,
+            stopped: s.stopped(),
+            restricted: s.restricted(),
+            classical: _nodes[v].classical,
+            expiry: uint32(s.expiry()),
+            epoch: uint32(s.epoch()),
+            used: uint80(_usedOf(v, s, n.limits))
+        });
+        // forge-lint: disable-end(unsafe-typecast)
     }
 
     function reservation(bytes32 id) external view returns (Reservation memory) {
@@ -497,122 +569,131 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     /// @notice The most `v` can spend right now. A payment to an allowed payee is accepted exactly when it is
     /// not zero and fits in here (`pay_iff`).
     function available(uint256 v) external view returns (uint256 amount) {
-        if (v >= size || !_active(v)) return 0;
-        uint32 e = epoch();
-        amount = _funds.free;
+        if (!_active(v)) return 0; // also if it does not exist: then it has expired at time 0
+        uint256 e = epoch();
+        FundsState f = _funds;
+        amount = f.free();
         uint256 covered; // by the floors on the way up; the nodes above are not charged for that much
         while (true) {
-            Status memory s = _nodes[v].status;
-            Limits memory l = _nodes[v].limits;
-            uint256 used = _used(s, l, e);
-            uint256 cap = v == 0 ? Math.min(l.cap, _fundsAt(e)) : l.cap;
-            amount = Math.min(amount, covered + Math.saturatingSub(cap, used));
-            if (v == 0) return amount;
-            covered += Math.saturatingSub(l.floor, used);
-            v = s.parent;
+            NodeState s = _inEpoch(v, _nodes[v].state, e);
+            if (v == 0) {
+                // At the root, the second number is what was used, and the money limits it too.
+                uint256 left = Math.min(s.capLeft(), Math.saturatingSub(f.free() + f.spentIn(e), s.floorLeft()));
+                return Math.min(amount, covered + left);
+            }
+            amount = Math.min(amount, covered + s.capLeft());
+            // If nothing is left of the cap, the second number is something else. Then `amount` is already at most `covered`, and a
+            // larger `covered` changes nothing any more (`spendableLeft_eq`).
+            covered += s.floorLeft();
+            v = s.parent();
         }
     }
 
     // ------------------------------------------------------------------ the mechanism
 
-    /// @dev `Node.sync`: a new epoch starts with the floors of the children already counted.
-    function _used(Status memory s, Limits memory l, uint32 e) private pure returns (uint256) {
-        return s.epoch == e ? s.used : l.childFloors;
+    /// @dev `Node.usedOf`: what counts against the cap of `v` in the epoch of `s`, computed from what is left. At the root, the second
+    /// number is what was used.
+    function _usedOf(uint256 v, NodeState s, Limits memory l) private pure returns (uint256) {
+        if (v == 0) return s.floorLeft();
+        return s.capLeft() == 0 ? l.cap + s.floorLeft() : l.cap - s.capLeft();
     }
 
-    function _setUsed(Node storage n, Status memory s, uint256 used, uint32 e) private {
-        s.used = used.toUint80();
-        s.epoch = e;
-        n.status = s;
+    /// @dev `Node.sync`: a new epoch starts with the floors of the children already counted.
+    function _usedIn(uint256 v, NodeState s, Limits memory l, uint256 e) private pure returns (uint256) {
+        return s.isIn(e) ? _usedOf(v, s, l) : l.childFloors;
+    }
+
+    /// @dev `Node.left`: the same node after `used` was used in epoch `e`. If the cap was lowered below what was used, nothing is left
+    /// of it, and the second number is the excess.
+    function _withUsed(uint256 v, NodeState s, Limits memory l, uint256 used, uint256 e) private pure returns (NodeState) {
+        uint256 left = Math.saturatingSub(l.cap, used);
+        if (v == 0) return s.withLeft(left, used, e);
+        return s.withLeft(left, left == 0 ? used - l.cap : Math.saturatingSub(l.floor, used), e);
+    }
+
+    /// @dev `Node.sync` for a payment. It reads the limits only in the first payment of an epoch.
+    function _inEpoch(uint256 v, NodeState s, uint256 e) private view returns (NodeState) {
+        if (s.isIn(e)) return s;
+        Limits memory l = _nodes[v].limits;
+        return _withUsed(v, s, l, l.childFloors, e);
+    }
+
+    /// @dev One step of `charge`: take `a` from what is left of `v`. What the floor did not cover is returned, and counts for the node
+    /// above (`Left.take`). At the root, `limit` is the money of this epoch, which the root cannot exceed.
+    function _take(uint256 v, NodeState s, uint256 a, uint256 limit, uint256 e) private returns (uint256) {
+        s = _inEpoch(v, s, e);
+        if (a > s.capLeft()) revert OverCap(v);
+        if (v == 0) {
+            if (s.floorLeft() + a > limit) revert NotEnoughFunds();
+            _nodes[0].state = s.takeAtRoot(a);
+            return 0;
+        }
+        uint256 covered = Math.min(a, s.floorLeft());
+        _nodes[v].state = s.take(a, covered);
+        return a - covered;
     }
 
     /// @dev `charge`: add `a` to `v`. The parent is charged only for what the floor did not already cover, so
-    /// the walk to the root ends early inside a floor. `limit` is the money of this epoch, which the root cannot exceed.
-    function _charge(uint256 v, uint256 a, uint256 limit, uint32 e) private {
+    /// the walk to the root ends early inside a floor.
+    function _charge(uint256 v, uint256 a, uint256 e) private {
         while (a != 0) {
-            Node storage n = _nodes[v];
-            Status memory s = n.status;
-            Limits memory l = n.limits;
-            uint256 used = _used(s, l, e);
-            uint256 next = used + a;
-            if (next > l.cap) revert OverCap(v);
-            _setUsed(n, s, next, e);
-            if (v == 0) {
-                if (next > limit) revert NotEnoughFunds();
-                return;
-            }
-            a = Math.max(l.floor, next) - Math.max(l.floor, used);
-            v = s.parent;
+            NodeState s = _nodes[v].state;
+            a = _take(v, s, a, v == 0 ? _fundsAt(e) : 0, e);
+            v = s.parent();
         }
     }
 
     /// @dev `refund`: the exact reverse of `_charge` (`refund_is_exact`). It cannot fail.
-    function _refund(uint256 v, uint256 a, uint32 e) private {
+    function _refund(uint256 v, uint256 a, uint256 e) private {
         while (a != 0) {
-            Node storage n = _nodes[v];
-            Status memory s = n.status;
-            Limits memory l = n.limits;
-            uint256 used = _used(s, l, e);
+            NodeState s = _nodes[v].state;
+            Limits memory l = _nodes[v].limits;
+            uint256 used = _usedIn(v, s, l, e);
             uint256 next = Math.saturatingSub(used, a);
-            _setUsed(n, s, next, e);
+            _nodes[v].state = _withUsed(v, s, l, next, e);
             if (v == 0) return;
             a = Math.max(l.floor, used) - Math.max(l.floor, next);
-            v = s.parent;
+            v = s.parent();
         }
     }
 
-    /// @dev `replaceChildFloor`: replace one floor in the sum of the child floors of `p`. The counter is first brought into
-    /// this epoch, so a floor that is given up can be spent by others only from the next epoch on.
-    function _replaceChildFloor(uint256 p, uint256 old, uint256 next, uint32 e) private {
-        Node storage n = _nodes[p];
-        Status memory s = n.status;
-        Limits memory l = n.limits;
-        _setUsed(n, s, _used(s, l, e), e);
-        n.limits.childFloors = (uint256(l.childFloors) - old + next).toUint80();
+    /// @dev `replaceChildFloor`: the floors of the children of `p` now add up to `sum`. The counter is first brought into this epoch,
+    /// so a floor that is given up can be spent by others only from the next epoch on.
+    function _setChildFloors(uint256 p, uint256 sum, uint256 e) private {
+        _nodes[p].state = _inEpoch(p, _nodes[p].state, e);
+        _nodes[p].limits.childFloors = sum.toUint80();
     }
 
     /// @dev `fundsAt`: the money of this epoch, which is the free money and what was already spent or reserved in it. It limits
     /// the root's budget. Otherwise a node could have a floor that is not covered by money any more.
-    function _fundsAt(uint32 e) private view returns (uint256) {
-        Funds memory f = _funds;
-        return f.epoch == e ? f.total : f.free;
-    }
-
-    function _storeFunds(uint256 free, uint256 limit, uint32 e) private {
-        _funds = Funds(free.toUint112(), limit.toUint112(), e);
+    function _fundsAt(uint256 e) private view returns (uint256) {
+        FundsState f = _funds;
+        return f.free() + f.spentIn(e);
     }
 
     function _active(uint256 v) private view returns (bool active) {
         while (true) {
-            Status memory s = _nodes[v].status;
-            active = !s.stopped && block.timestamp < s.expiry;
+            NodeState s = _nodes[v].state;
+            active = !s.stopped() && block.timestamp < s.expiry();
             if (!active || v == 0) return active;
-            v = s.parent;
+            v = s.parent();
         }
     }
 
     function _requireNotStopped(uint256 v) private view {
         while (true) {
-            Status memory s = _nodes[v].status;
-            if (s.stopped) revert NotActive(v);
+            NodeState s = _nodes[v].state;
+            if (s.stopped()) revert NotActive(v);
             if (v == 0) return;
-            v = s.parent;
-        }
-    }
-
-    function _requirePayeeAllowed(uint256 v, address payee) private view {
-        while (true) {
-            Status memory s = _nodes[v].status;
-            if (s.restricted && !allowed[v][payee]) revert PayeeNotAllowed(v, payee);
-            if (v == 0) return;
-            v = s.parent;
+            v = s.parent();
         }
     }
 
     /// @dev `by` is `v` or an ancestor of `v`.
     function _requireAbove(uint256 by, uint256 v) private view {
-        if (v >= size) revert NoSuchNode(v);
-        for (uint256 u = v; u != by; u = _nodes[u].status.parent) {
+        if (!_nodes[v].state.exists()) revert NoSuchNode(v);
+        if (by == 0) return; // the root is above every node
+        for (uint256 u = v; u != by; u = _nodes[u].state.parent()) {
             if (u == 0) revert NotAbove(by, v);
         }
     }
@@ -631,17 +712,24 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
 
     // ------------------------------------------------------------------ actions
 
-    /// @dev Take `a` out of the free money and out of the budgets of `v` and all nodes above it.
+    /// @dev Take `a` out of the free money and out of the budgets of `v` and all nodes above it. One walk checks every node on the way
+    /// up and charges it, as long as something is left to charge. That is the same as to check the whole way first (`spendOnce_eq`).
     function _spend(uint256 v, address payee, uint256 a) private {
-        uint32 e = epoch();
-        uint256 free = _funds.free;
-        uint256 limit = _fundsAt(e);
+        uint256 e = epoch();
+        FundsState f = _funds;
+        uint256 free = f.free();
+        uint256 spent = f.spentIn(e);
         if (a == 0) revert NothingToDo();
         if (a > free) revert NotEnoughFunds();
-        if (!_active(v)) revert NotActive(v);
-        _requirePayeeAllowed(v, payee);
-        _charge(v, a, limit, e);
-        _storeFunds(free - a, limit, e);
+        _funds = newFundsState(free - a, spent + a, e);
+        while (true) {
+            NodeState s = _nodes[v].state;
+            if (s.stopped() || block.timestamp >= s.expiry()) revert NotActive(v);
+            if (s.restricted() && !allowed[v][payee]) revert PayeeNotAllowed(v, payee);
+            if (a != 0) a = _take(v, s, a, free + spent, e);
+            if (v == 0) return;
+            v = s.parent();
+        }
     }
 
     function _reserve(bytes32 id, Reservation memory r) private {
@@ -660,20 +748,26 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         if (classical && pqOnly) revert PostQuantumOnly();
     }
 
-    /// @dev Final: nothing ever clears the flag (`stop_is_final`).
-    function _stopNode(uint256 v) private {
-        Node storage n = _nodes[v];
-        if (n.status.stopped) revert AlreadyStopped(v);
-        if (v != 0) _replaceChildFloor(n.status.parent, n.limits.floor, 0, epoch());
-        n.status.stopped = true;
+    /// @dev Final: nothing ever clears the flag (`stop_is_final`). To stop a node again changes nothing. If that was refused, a node
+    /// could stop itself first, and a list of calls that stops it and others would fail as a whole.
+    function _stopNode(uint256 v, bool bySecret) private {
+        NodeState s = _nodes[v].state;
+        if (s.stopped()) return;
+        uint256 floor = _nodes[v].limits.floor;
+        if (v != 0 && floor != 0) {
+            uint256 p = s.parent();
+            _setChildFloors(p, _nodes[p].limits.childFloors - floor, epoch());
+        }
+        _nodes[v].state = s.withStopped();
+        emit NodeStopped(v, bySecret);
     }
 
     /// @dev Works even after the root was stopped or has expired.
     function _withdraw(address to, uint256 amount) private {
-        uint32 e = epoch();
-        uint256 free = _funds.free;
-        if (amount > free) revert NotEnoughFunds();
-        _storeFunds(free - amount, _fundsAt(e) - amount, e);
+        uint256 e = epoch();
+        FundsState f = _funds;
+        if (amount > f.free()) revert NotEnoughFunds();
+        _funds = newFundsState(f.free() - amount, f.spentIn(e), e);
         token.safeTransfer(to, amount);
     }
 

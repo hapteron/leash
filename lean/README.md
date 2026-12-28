@@ -25,11 +25,14 @@ lake exe runs SEED RUNS STEPS [one-time]    # random requests, with the right an
 | `Money` | The vault has what it owes | `solvent`, `reservation_is_safe`, `no_early_release`, `refund_is_exact` |
 | `Order` | Payments made at the same moment are accepted in every order or in none | `order_does_not_matter` |
 | `Permissions` | Who can do what | `own_key_only`, `inactive_node_is_refused`, `only_allowed_payees`, `walks_are_short` |
+| `OneWalk` | How the contract computes a payment: in one walk to the owner, from two numbers for each node in one word. The result is the same as that of the rules | `Tree.spendOnce_eq`, `leftWalk_eq`, `word_take`, `setLimits_same_floor` |
+| `Secrets` | Why it does not help to copy the hash of a secret | `copied_hash_gives_no_power` |
 | `Examples` | Small examples which show that the bounds are tight | `two_caps_happen` |
 
 [`Audit.lean`](Audit.lean) lists the main results. `lake build` fails if one of them rests on anything but the three standard
 axioms of Lean. [`Runs.lean`](Runs.lean) is the program that makes random requests for
 [`Conformance.t.sol`](../contracts/test/Conformance.t.sol), which gives them to the contract and compares every answer.
 
-Not part of the rules, and so not proven: signatures and who sends a request, the secrets and how they are replaced, lists of calls,
-the hash chains of streams, tokens, gas, and the contracts themselves.
+Not part of the rules, and so not proven: signatures and who sends a request, how secrets are checked and replaced, lists of calls, the
+hash chains of streams, tokens, gas, and the contracts themselves. `OneWalk` is about the way of computing, not about the code of the
+contract.

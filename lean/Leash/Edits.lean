@@ -87,52 +87,84 @@ theorem Walked.belowStopped {f' : Nat → Node} {v : Nat} {own : Nat → Nat →
   rw [config_stopped (hw.config c)] at hc
   exact h c v x hv hu hc hx
 
-/-! ### repromise -/
+/-! ### Replacing a floor -/
+
+/-- The floor of a node that is not stopped is a part of the child floors of its parent. -/
+theorem Shape.floor_counted {f : Nat → Node} {n e : Nat} {stoppedAt : Nat → Nat} (h : Shape f n e stoppedAt) {v : Nat}
+    (hv : v < n) (h0 : v ≠ 0) (hs : (f v).stopped = false) : (f v).floor ≤ (f (f v).parent).childFloors := by
+  have hlt := h.order v (by omega) hv
+  have e1 : countedFloor f v = (f v).floor := by simp [countedFloor, hs]
+  rw [h.childFloors _ (by omega)]
+  have := le_sum (fun c => if c ≠ 0 ∧ (f c).parent = (f v).parent then countedFloor f c else 0) hv
+  simp only [e1] at this
+  simpa [childSum, h0] using this
 
 theorem replaceChildFloor_other (e : Nat) (f : Nat → Node) {p u : Nat} (old new : Nat) (h : u ≠ p) :
-    replaceChildFloor e f p old new u = f u := by simp [replaceChildFloor, upd_other _ _ h]
+    replaceChildFloor e f p old new u = f u := by
+  unfold replaceChildFloor; split
+  · rfl
+  · exact upd_other _ _ h
 
 theorem use_replaceChildFloor (e : Nat) (f : Nat → Node) (p old new u : Nat) :
     use (replaceChildFloor e f p old new) e u = use f e u := by
   by_cases h : u = p
   · subst h
-    have h1 : (replaceChildFloor e f u old new u).epoch = e := by simp [replaceChildFloor]
-    rw [use_fresh h1]
-    simp [replaceChildFloor, use]
+    by_cases hn : old = new
+    · simp [replaceChildFloor, hn]
+    · have h1 : (replaceChildFloor e f u old new u).epoch = e := by simp [replaceChildFloor, hn]
+      rw [use_fresh h1]
+      simp [replaceChildFloor, hn, use]
   · exact use_congr (replaceChildFloor_other e f old new h)
 
-theorem replaceChildFloor_childFloors (e : Nat) (f : Nat → Node) (p old new : Nat) :
+theorem replaceChildFloor_childFloors (e : Nat) (f : Nat → Node) (p old new : Nat)
+    (h : old = new → old ≤ (f p).childFloors) :
     (replaceChildFloor e f p old new p).childFloors = (f p).childFloors - old + new := by
-  simp [replaceChildFloor]
+  by_cases hn : old = new
+  · have := h hn
+    simp only [replaceChildFloor, hn, ite_true]; omega
+  · simp [replaceChildFloor, hn]
 
 section
 variable (e : Nat) (f : Nat → Node) (p old new u : Nat)
 
 theorem replaceChildFloor_parent : (replaceChildFloor e f p old new u).parent = (f u).parent := by
   by_cases h : u = p
-  · subst h; simp [replaceChildFloor]
+  · subst h; unfold replaceChildFloor; split <;> simp
   · rw [replaceChildFloor_other e f old new h]
 
 theorem replaceChildFloor_floor : (replaceChildFloor e f p old new u).floor = (f u).floor := by
   by_cases h : u = p
-  · subst h; simp [replaceChildFloor]
+  · subst h; unfold replaceChildFloor; split <;> simp
   · rw [replaceChildFloor_other e f old new h]
 
 theorem replaceChildFloor_cap : (replaceChildFloor e f p old new u).cap = (f u).cap := by
   by_cases h : u = p
-  · subst h; simp [replaceChildFloor]
+  · subst h; unfold replaceChildFloor; split <;> simp
   · rw [replaceChildFloor_other e f old new h]
 
 theorem replaceChildFloor_stopped : (replaceChildFloor e f p old new u).stopped = (f u).stopped := by
   by_cases h : u = p
-  · subst h; simp [replaceChildFloor]
+  · subst h; unfold replaceChildFloor; split <;> simp
   · rw [replaceChildFloor_other e f old new h]
 
 theorem replaceChildFloor_epoch : (replaceChildFloor e f p old new u).epoch = (f u).epoch
     ∨ (replaceChildFloor e f p old new u).epoch = e := by
   by_cases h : u = p
-  · subst h; right; simp [replaceChildFloor]
+  · subst h; unfold replaceChildFloor; split
+    · left; rfl
+    · right; simp
   · left; rw [replaceChildFloor_other e f old new h]
+
+theorem replaceChildFloor_rest : (replaceChildFloor e f p old new u).expiry = (f u).expiry
+    ∧ (replaceChildFloor e f p old new u).restricted = (f u).restricted
+    ∧ (replaceChildFloor e f p old new u).classical = (f u).classical
+    ∧ (replaceChildFloor e f p old new u).depth = (f u).depth := by
+  by_cases h : u = p
+  · subst h; unfold replaceChildFloor; split
+    · exact ⟨rfl, rfl, rfl, rfl⟩
+    · simp only [upd_same]
+      unfold Node.sync; split <;> simp
+  · rw [replaceChildFloor_other e f old new h]; exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem replaceChildFloor_childCost (c : Nat) :
     childCost (replaceChildFloor e f p old new) stoppedAt e c = childCost f stoppedAt e c := by

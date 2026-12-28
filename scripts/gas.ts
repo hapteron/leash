@@ -11,8 +11,9 @@ import {
   Vault,
   collectArgs,
   createPaymentPayload,
-  hashOf,
+  emergencyHashOf,
   newSecret,
+  stopHashOf,
   walletKey,
   type Draft,
   type PaymentRequired,
@@ -35,8 +36,8 @@ const settings = {
   pqOnly: false,
   cap: 1000n * USD,
   expiry: env.chain.now + 365 * 86400,
-  stopHash: hashOf(newSecret()),
-  emergencyHash: hashOf(emergencySecret),
+  stopHash: stopHashOf(0, newSecret()),
+  emergencyHash: emergencyHashOf(emergencySecret),
 }
 const rows: [string, bigint][] = []
 const note = (what: string, { gasUsed }: TransactionReceipt) => void rows.push([what, gasUsed])
@@ -62,7 +63,7 @@ const limits = (floor = 0n) => ({ cap: 100n * USD, floor, expiry: later() + 1e6 
 /** Nodes are numbered in the order in which they are added, so a number is also the position in `keys`. */
 const addNode = async (parent: number, key: Signer, floor = 0n) => {
   await vault.createAccount(key.authority)
-  const receipt = await send(vault.draft(0).addNode(parent, limits(floor), key.authority, hashOf(stopSecret)), root)
+  const receipt = await send(vault.draft(0).addNode(parent, limits(floor), key.authority, stopHashOf(parent, stopSecret)), root)
   return { id: keys.push(key) - 1, receipt }
 }
 const pay = async (id: number, amount = 1n) => {
@@ -83,7 +84,7 @@ note(
   await pay((await addNode(0, walletKey(privateKeyToAccount(generatePrivateKey())))).id),
 )
 const wallet = await env.account()
-await send(vault.draft(0).addNode(0, limits(), wallet.account.address, hashOf(stopSecret)), root)
+await send(vault.draft(0).addNode(0, limits(), wallet.account.address, stopHashOf(0, stopSecret)), root)
 const direct = keys.push(root) - 1 // no key is needed here, because the account of this node calls the vault itself
 const own = new Vault(env.factory, vault.address, env.reader, wallet)
 await own.call(own.draft(direct).pay(SHOP, 1n))
@@ -99,7 +100,7 @@ const agents: number[] = []
 for (let n = 0; n < 5; n++) {
   const draft = vault.draft(0)
   for (let i = 0; i < 10; i++)
-    (agents.push(keys.push(shared) - 1), draft.addNode(0, limits(), shared.authority, hashOf(stopSecret)))
+    (agents.push(keys.push(shared) - 1), draft.addNode(0, limits(), shared.authority, stopHashOf(0, stopSecret)))
   await send(draft, root)
 }
 const payTogether = (n: number) =>

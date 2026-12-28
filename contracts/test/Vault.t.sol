@@ -200,19 +200,37 @@ contract VaultTest is LeashTest {
         vault.stopWithSecret(agent, bytes32(agent));
         assertEq(vault.available(agent), 0);
         assertEq(vault.available(child), 0);
-        vm.expectRevert(abi.encodeWithSelector(Leash.AlreadyStopped.selector, agent));
-        vault.stopWithSecret(agent, bytes32(agent));
+        vm.recordLogs();
+        vault.stopWithSecret(agent, bytes32(agent)); // again: this is not an error, but it changes nothing
+        assertEq(vm.getRecordedLogs().length, 0);
     }
 
     function test_the_stop_secret_can_be_replaced_from_above() public {
-        bytes memory action = abi.encodeCall(IActions.setStopHash, (uint40(agent), _hash("fresh")));
+        bytes memory action = abi.encodeCall(IActions.setStopHash, (uint32(agent), _stopHash(0, "fresh")));
         _fails(agent, action, abi.encodeWithSelector(Leash.NotAbove.selector, agent, agent));
         _do(0, action);
         vm.expectRevert(Leash.BadSecret.selector);
         vault.stopWithSecret(agent, bytes32(agent));
         vault.stopWithSecret(agent, "fresh");
-        _do(0, abi.encodeCall(IActions.setStopHash, (0, _hash("fresh root"))));
+        _do(0, abi.encodeCall(IActions.setStopHash, (0, _stopHash(0, "fresh root"))));
         vault.stopWithSecret(0, "fresh root");
+    }
+
+    /// @dev Everybody can read the hashes, and an agent chooses those of the nodes that it adds. If it could copy one and somebody then
+    /// stopped its node with the secret that fits, everybody would know a secret that is worth much more.
+    function test_a_copied_hash_does_not_fit_elsewhere() public {
+        uint40 expiry = uint40(block.timestamp + 1 days);
+        bytes32 payment = _paymentHash("payment secret");
+        _do(agent, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, 1e6, expiry, payment)));
+        bytes32[4] memory hashes = [vault.emergencyHash(), vault.node(0).stopHash, vault.node(agent).stopHash, payment];
+        bytes32[4] memory secrets = [EMERGENCY_SECRET, ROOT_STOP_SECRET, bytes32(agent), "payment secret"];
+        for (uint256 i; i < 4; ++i) {
+            address key = _id(Key(true, 77));
+            _do(agent, abi.encodeCall(IActions.addNode, (uint32(agent), 0, 1e6, 0, uint32(expiry), key, hashes[i])));
+            uint256 child = vault.size() - 1;
+            vm.expectRevert(Leash.BadSecret.selector);
+            vault.stopWithSecret(child, secrets[i]);
+        }
     }
 
     function test_emergency_withdrawal_without_any_working_key() public {
@@ -236,8 +254,8 @@ contract VaultTest is LeashTest {
         vm.warp(block.timestamp + 366 days);
         _fails(agent, _pay(SHOP, 1), abi.encodeWithSelector(Leash.NotActive.selector, agent));
         _fails(0, _pay(SHOP, 1), abi.encodeWithSelector(Leash.NotActive.selector, 0));
-        _do(0, abi.encodeCall(IActions.setLimits, (0, 100e6, 100e6, uint40(block.timestamp + 1 days))));
-        _do(0, abi.encodeCall(IActions.setLimits, (uint40(agent), 50e6, 20e6, uint40(block.timestamp + 1 days))));
+        _do(0, abi.encodeCall(IActions.setLimits, (0, 100e6, 100e6, uint32(block.timestamp + 1 days))));
+        _do(0, abi.encodeCall(IActions.setLimits, (uint32(agent), 50e6, 20e6, uint32(block.timestamp + 1 days))));
         _do(agent, _pay(SHOP, 1));
     }
 

@@ -52,6 +52,7 @@ test('the examples of the guide work', async () => {
     'the rest of the stream is still reserved',
   )
   assert.deepEqual(printed, [
+    [true],
     ['OverCap 1'],
     [['paid', 'OverCap']],
     [true],

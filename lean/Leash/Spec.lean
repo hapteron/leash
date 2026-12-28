@@ -119,10 +119,12 @@ def under (f : Nat → Node) (u v : Nat) : Bool :=
 termination_by v
 
 /-- Replace `old` by `new` in the sum of child floors of node `p`. The counter is first brought into the current epoch,
-so a floor that is given up can be spent by others only from the next epoch on. -/
+so a floor that is given up can be spent by others only from the next epoch on. If both are the same, nothing changes. -/
 def replaceChildFloor (e : Nat) (f : Nat → Node) (p old new : Nat) : Nat → Node :=
-  let n := (f p).sync e
-  upd f p { n with childFloors := n.childFloors - old + new }
+  if old = new then f
+  else
+    let n := (f p).sync e
+    upd f p { n with childFloors := n.childFloors - old + new }
 
 namespace Tree
 
@@ -168,10 +170,12 @@ inductive Op where
 
 namespace Tree
 
-/-- Stop node `v` for good. From the next epoch on, its floor is available to the other nodes of the parent again. -/
+/-- Stop node `v` for good. From the next epoch on, its floor is available to the other nodes of the parent again. A node that is
+stopped already stays as it is. If that was refused, a node could stop itself first, and a list of requests that stops it and
+others would fail as a whole. -/
 def doStop (t : Tree) (e v : Nat) : Tree :=
   let f := if v = 0 then t.node else replaceChildFloor e t.node (t.node v).parent (t.node v).floor 0
-  { t with node := upd f v { f v with stopped := true } }
+  { t with node := if (t.node v).stopped then t.node else upd f v { f v with stopped := true } }
 
 /-- Take `a` out of the free money and out of the budget of `v` and its ancestors. -/
 def spend (t : Tree) (now v payee a : Nat) : Option Tree :=
@@ -249,11 +253,8 @@ def step (t : Tree) (now : Nat) : Op → Option Tree
       some { t with allowed := upd t.allowed v (upd (t.allowed v) payee ok) }
     else none
   | .stopNode s v =>
-    if v < t.size ∧ under t.node s v = true ∧ t.mayAct now s = true ∧ (t.node v).stopped = false then
-      some (t.doStop (t.epochAt now) v)
-    else none
-  | .stopWithSecret v =>
-    if v < t.size ∧ (t.node v).stopped = false then some (t.doStop (t.epochAt now) v) else none
+    if v < t.size ∧ under t.node s v = true ∧ t.mayAct now s = true then some (t.doStop (t.epochAt now) v) else none
+  | .stopWithSecret v => if v < t.size then some (t.doStop (t.epochAt now) v) else none
   | .pay v payee a => t.spend now v payee a
   | .reserve v payee a expiry =>
     if expiry ≤ now + t.maxTerm then

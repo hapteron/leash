@@ -156,14 +156,14 @@ theorem Inv.step {w : State} {e now : Nat} {op : Op} {t : Tree} (h : Inv w e)
     split at hs
     · rename_i hc
       simp only [Option.some.injEq] at hs
-      subst hs; exact h.stopNode hc.1 hc.2.2.2
+      subst hs; exact h.stopNode hc.1
     · cases hs
   | stopWithSecret v =>
     simp only [Tree.step, he] at hs
     split at hs
     · rename_i hc
       simp only [Option.some.injEq] at hs
-      subst hs; exact h.stopNode hc.1 hc.2
+      subst hs; exact h.stopNode hc
     · cases hs
   | pay v payee a =>
     simp only [Tree.step] at hs

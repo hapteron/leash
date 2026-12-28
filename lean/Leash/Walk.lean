@@ -115,6 +115,12 @@ theorem refund_eq (e : Nat) (f : Nat → Node) (v a : Nat) :
   rw [refund]
   simp [use, setUse, Node.cost]
 
+theorem charge_zero (limit e : Nat) (f : Nat → Node) (v : Nat) : charge limit e f v 0 = some f := by
+  rw [charge_eq]; simp
+
+theorem refund_zero (e : Nat) (f : Nat → Node) (v : Nat) : refund e f v 0 = f := by
+  rw [refund_eq]; simp
+
 /-- What both walks leave alone. -/
 structure Walked (e : Nat) (f f' : Nat → Node) (v : Nat) : Prop where
   config : ∀ u, (f' u).config = (f u).config

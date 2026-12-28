@@ -20,3 +20,5 @@ import Leash.Money
 import Leash.Order
 import Leash.Permissions
 import Leash.Examples
+import Leash.OneWalk
+import Leash.Secrets

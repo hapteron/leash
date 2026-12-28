@@ -40,7 +40,9 @@ all nodes above it are active (neither stopped nor expired), allow the payee and
 money. `available` returns how much a node can spend at the moment.
 
 A node can add nodes below itself. Only nodes above a node can change its limits, its key, its secret and its list of payees. They
-can also stop it without its secret, and so can the node itself. The owner can change their own limits, key and secret.
+can also stop it without its secret, and so can the node itself. The owner can change their own limits, key and secret. To stop a
+node that is stopped already changes nothing and is not an error. Otherwise one node could stop itself first, and a request that
+stops it together with others would fail.
 
 ## Who Can Act
 
@@ -73,6 +75,11 @@ The chain stores the hash of a secret for every node, and another one for the va
 and everything below it. Whoever shows the emergency secret sends the free money to an address that was fixed when the vault was
 made. Both work without any signature, also when the precompiles are switched off.
 
+Everybody can read the hashes, and an agent chooses the hash for every node that it adds. If it could copy the hash of another
+secret, and somebody then showed this secret to stop the agent's node, everybody would know it. So each hash is made for one
+purpose, and for the secret of a node also from the number of the node above it. A copied hash then fits only where the one who
+copied it could have stopped the node anyway.
+
 ## Gas Costs
 
 Whole transactions with real signatures, on the local chain of [`devnet/`](../devnet/chain.ts). Its precompiles cost what those of
@@ -80,30 +87,30 @@ X Layer cost in December 2026. `npm run gas` prints this table.
 
 | | Gas |
 |---|---|
-| create the account of an ML-DSA-65 key, once for all vaults | 512,784 |
-| create a vault | 3,652,196 |
-| record a deposit | 53,978 |
-| add a node whose account exists | 251,894 |
-| pay, ML-DSA-65, 1 level below the owner | 161,237 |
-| pay, ML-DSA-65, 2 levels below the owner | 172,462 |
-| pay, ML-DSA-65, 4 levels below the owner | 194,717 |
-| pay, ML-DSA-65, 8 levels below the owner | 239,166 |
-| pay inside a floor | 159,180 |
-| pay, SLH-DSA-128s | 341,120 |
-| pay, ML-DSA-65 and SLH-DSA-128s both | 478,780 |
-| pay, signed by a wallet (classical) | 96,113 |
-| pay, called by the account of the node itself (classical) | 72,605 |
-| ten payments in one request of one agent | 336,966 |
-| 2 agents with the same key pay, one signature (96,190 each) | 192,380 |
-| 10 agents with the same key pay, one signature (41,070 each) | 410,700 |
-| 50 agents with the same key pay, one signature (30,088 each) | 1,504,420 |
-| reserve a one-time payment (x402) | 226,710 |
-| the shop collects the one-time payment | 74,767 |
-| release the collected payment | 45,423 |
-| reserve a stream of 1,048,576 units | 220,891 |
-| claim all of it, with one link | 76,520 |
-| stop a node with its secret | 43,258 |
-| emergency withdrawal | 40,637 |
+| create the account of an ML-DSA-65 key, once for all vaults | 512,892 |
+| create a vault | 3,392,619 |
+| record a deposit | 52,773 |
+| add a node whose account exists | 242,700 |
+| pay, ML-DSA-65, 1 level below the owner | 159,090 |
+| pay, ML-DSA-65, 2 levels below the owner | 159,120 |
+| pay, ML-DSA-65, 4 levels below the owner | 165,146 |
+| pay, ML-DSA-65, 8 levels below the owner | 188,178 |
+| pay inside a floor | 159,270 |
+| pay, SLH-DSA-128s | 340,850 |
+| pay, ML-DSA-65 and SLH-DSA-128s both | 478,930 |
+| pay, signed by a wallet (classical) | 82,847 |
+| pay, called by the account of the node itself (classical) | 59,343 |
+| ten payments in one request of one agent | 258,332 |
+| 2 agents with the same key pay, one signature (84,841 each) | 169,683 |
+| 10 agents with the same key pay, one signature (31,400 each) | 314,007 |
+| 50 agents with the same key pay, one signature (20,738 each) | 1,036,931 |
+| reserve a one-time payment (x402) | 209,003 |
+| the shop collects the one-time payment | 73,929 |
+| release the collected payment | 42,451 |
+| reserve a stream of 1,048,576 units | 209,005 |
+| claim all of it, with one link | 76,333 |
+| stop a node with its secret | 33,971 |
+| emergency withdrawal | 39,982 |
 
 ## What Is Guaranteed
 
@@ -116,6 +123,7 @@ X Layer cost in December 2026. `npm run gas` prints this table.
 - The vault always has the money for all reservations. Before a reservation expires, only its payee can give it back.
 - From a reservation, nobody receives more than was reserved, and a one-time payment is collected at most once.
 - Free money leaves the vault only through payments within the budgets, a withdrawal by the owner, or the emergency secret.
+- Nobody can use a hash that is stored in the vault to get its secret shown for something else.
 - A signed request happens at most once, unchanged, before its deadline, on one chain and for one vault. Whoever sends it can only
   choose the moment. In a list of independent calls, the moment can decide which of them are skipped.
 - A node that is not marked as classical cannot act without a signature of its own ML-DSA-65 or SLH-DSA key.
@@ -135,7 +143,11 @@ only tested.
   reserved until the reservations expire, at most for the `maxTerm` of the vault.
 - With the stolen key of the owner, all free money can be withdrawn at once, also after node 0 was stopped. Only the emergency
   secret helps, if it is used first. If the owner's key is lost, the emergency secret is also the only way to get the money out.
+- After an emergency withdrawal, everybody knows the emergency secret and can send every later deposit to the same address. Do not
+  pay into this vault any more.
 - A lower cap does not take back what was already spent. To close a branch at once, stop it.
+- A request that adds a node and names it in other calls fails if somebody else adds a node first. With the key of an agent, this can
+  be done again and again. Then stop that agent first, in a request of its own.
 - The floor of a stopped node is only free for others in the next epoch. A node that has expired keeps its floor until a node
   above it changes that.
 - A seller who does not claim before the reservation expires can lose the money. Claim hours before, not minutes, because
@@ -146,6 +158,7 @@ only tested.
 - Anybody can make a vault for anybody, also with an emergency address of their own. Pay only into the address that `predict`
   gives for your settings. `Vault.create` in the SDK returns this address.
 - Tokens that are sent to the account of a post-quantum key come out again only if the token accepts signatures of contracts.
+- After 7 February 2106, no node can pay any more, because times are stored in 32 bits. The owner can still withdraw.
 - The issuer of the token can freeze it.
 - X Layer can switch its precompiles off. Then agents with post-quantum keys cannot pay, and the owner cannot withdraw. Only the
   secrets still work.

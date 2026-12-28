@@ -21,22 +21,23 @@ theorem sum_tail {n m : Nat} {f : Nat → Nat} (hnm : n ≤ m) (h : ∀ i, n ≤
 /-! ### It always works -/
 
 /-- **The stop secret always works.** No budget, no expiry, no other node and no lack of money can prevent
-it. It fails only if the node is already stopped. -/
-theorem stop_secret_always_works {w : State} {now v : Nat} (ht : w.time ≤ now) (hv : v < w.tree.size)
-    (hc : (w.tree.node v).stopped = false) : ∃ w', w.next now (.stopWithSecret v) = some w' := by
+it. It also works if the node is stopped already, and then changes nothing. -/
+theorem stop_secret_always_works {w : State} {now v : Nat} (ht : w.time ≤ now) (hv : v < w.tree.size) :
+    ∃ w', w.next now (.stopWithSecret v) = some w' ∧ (w'.tree.node v).stopped = true := by
   unfold State.next
-  simp only [ht, ite_true, Tree.step, hv, hc, and_self]
-  exact ⟨_, rfl⟩
+  simp only [ht, ite_true, Tree.step, hv]
+  exact ⟨_, rfl, doStop_stopped_self _ _ _⟩
 
-/-- An active ancestor can always stop a node, and the root can do so at any time. -/
+/-- An active ancestor can always stop a node, and the root can do so at any time. Nobody can prevent it by stopping the node
+first, so a list of such requests never fails because of one of them. -/
 theorem ancestors_can_stop {w : State} {now s v : Nat} (ht : w.time ≤ now) (hv : v < w.tree.size)
-    (hc : (w.tree.node v).stopped = false) (hs : under w.tree.node s v = true)
-    (ha : s = 0 ∨ w.tree.active now s = true) : ∃ w', w.next now (.stopNode s v) = some w' := by
+    (hs : under w.tree.node s v = true) (ha : s = 0 ∨ w.tree.active now s = true) :
+    ∃ w', w.next now (.stopNode s v) = some w' ∧ (w'.tree.node v).stopped = true := by
   have hsp : w.tree.mayAct now s = true := by
     unfold Tree.mayAct; rcases ha with h | h <;> simp [h]
   unfold State.next
-  simp only [ht, ite_true, Tree.step, hv, hc, hs, hsp, and_self]
-  exact ⟨_, rfl⟩
+  simp only [ht, ite_true, Tree.step, hv, hs, hsp, and_self]
+  exact ⟨_, rfl, doStop_stopped_self _ _ _⟩
 
 /-! ### It cannot be undone -/
 
@@ -180,9 +181,14 @@ theorem use_doStop_later {t : Tree} {n e e' : Nat} {stoppedAt : Nat → Nat} (hs
     by_cases hc : v ≠ 0 ∧ c = (t.node v).parent
     · obtain ⟨h0, hcp⟩ := hc
       subst hcp
+      cases hstop : (t.node v).stopped with
+      | true => rw [doStop_of_stopped hstop]; exact Nat.le_refl _
+      | false => ?_
       by_cases hpv : (t.node v).parent = v
-      · rw [doStop_node]; simp [hpv, h0, replaceChildFloor_childFloors]
-      · rw [doStop_childFloors_parent _ _ h0 hpv]; omega
+      · rw [doStop_node _ _ hstop]
+        simp only [hpv, h0, ite_true, ite_false]
+        rw [replaceChildFloor_childFloors _ _ _ _ _ (fun h => by omega)]; omega
+      · rw [doStop_childFloors_parent _ _ hstop h0 hpv]; omega
     · rw [doStop_childFloors_other]
       · exact Nat.le_refl _
       · by_cases h0 : v = 0
@@ -200,7 +206,7 @@ theorem stopped_state {w w1 : State} {now v : Nat}
     exact ⟨ht, hc.1, ht2, rfl, rfl, rfl⟩
   · obtain ⟨ht, t, hs, rfl⟩ := next_some h
     obtain ⟨hc, ht2⟩ := step_stopWithSecret_some hs
-    exact ⟨ht, hc.1, ht2, rfl, rfl, rfl⟩
+    exact ⟨ht, hc, ht2, rfl, rfl, rfl⟩
 
 theorem doStop_active {t : Tree} {e v u now : Nat} (hu : under t.node v u = false) :
     (t.doStop e v).active now u = t.active now u :=
