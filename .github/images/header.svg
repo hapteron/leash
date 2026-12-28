@@ -3,8 +3,8 @@
 <style>
 .sheet{opacity:0}
 @media (prefers-reduced-motion:no-preference){
-.sheet{animation:sheet 3.9s linear both}
-.light{animation:light 3.4s .4s cubic-bezier(.35,.05,.45,1) both}
+.sheet{animation:sheet 7.1s linear both}
+.light{animation:light 6.4s .6s cubic-bezier(.3,.1,.65,1) both}
 @keyframes sheet{0%,99%{opacity:1}to{opacity:0}}
 @keyframes light{from{transform:translateX(0)}to{transform:translateX(3500px)}}
 }
