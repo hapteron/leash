@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+._*
+# made by npm run build
+dist/
+contracts/out/
+contracts/cache/
+# made by lake
+lean/.lake/

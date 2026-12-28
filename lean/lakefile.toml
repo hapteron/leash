@@ -1,0 +1,17 @@
+name = "leash"
+version = "0.1.0"
+defaultTargets = ["Leash", "Audit", "runs"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[lean_lib]]
+name = "Leash"
+
+[[lean_lib]]
+name = "Audit"
+
+[[lean_exe]]
+name = "runs"
+root = "Runs"

@@ -1,0 +1,8 @@
+# written by scripts/abi.ts
+sdk/abi.ts
+# only code is formatted
+*.md
+*.json
+contracts/
+lean/
+dist/

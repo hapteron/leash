@@ -1,0 +1,307 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.39;
+
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
+import {Leash} from "../src/Leash.sol";
+import {IActions} from "./support/IActions.sol";
+import {TestDollar} from "./support/TestDollar.sol";
+import {LeashTest} from "./support/LeashTest.sol";
+
+/// @dev A coin that calls the receiver before it moves the money, which is the worst moment for the vault.
+contract HookDollar is TestDollar {
+    function _update(address from, address to, uint256 value) internal override {
+        if (from != address(0) && to.code.length != 0) HookReceiver(to).beforeMoney();
+        super._update(from, to, value);
+    }
+}
+
+contract HookReceiver {
+    Leash private immutable vault;
+    bool public tried;
+    bool public worked;
+    bytes public answer;
+
+    constructor(Leash v) {
+        vault = v;
+    }
+
+    function beforeMoney() external {
+        tried = true;
+        (worked, answer) = address(vault).call(abi.encodeCall(Leash.recordDeposit, ()));
+    }
+}
+
+/// @dev A coin with a second address, as some real ones have: what is sent there moves the same balances.
+contract TwoAddressDollar is TestDollar {
+    SecondAddress public immutable second = new SecondAddress(this);
+
+    function transferFor(address from, address to, uint256 value) external {
+        require(msg.sender == address(second));
+        _transfer(from, to, value);
+    }
+}
+
+contract SecondAddress {
+    TwoAddressDollar private immutable first;
+
+    constructor(TwoAddressDollar f) {
+        first = f;
+    }
+
+    function transfer(address to, uint256 value) external returns (bool) {
+        first.transferFor(msg.sender, to, value);
+        return true;
+    }
+}
+
+/// @notice Deposits and withdrawals, emergencies, and how vaults are made.
+contract VaultTest is LeashTest {
+    address private constant SHOP = address(0x5409);
+    uint256 private agent;
+
+    function setUp() public {
+        vm.warp(1_800_000_000);
+        _base();
+        vault = _create(_settings());
+        _fund(1000e6);
+        agent = _addNode(0, 0, 50e6, 20e6);
+    }
+
+    // ---------------------------------------------------------------- the budget rule, by example
+
+    function test_floors_are_safe_and_the_rest_is_shared() public {
+        uint256 second = _addNode(0, 0, 100e6, 0);
+        assertEq(vault.available(second), 80e6);
+        assertEq(vault.available(agent), 50e6);
+        _do(second, _pay(SHOP, 80e6));
+        assertEq(vault.available(second), 0);
+        assertEq(vault.available(agent), 20e6);
+        _fails(agent, _pay(SHOP, 20e6 + 1), abi.encodeWithSelector(Leash.OverCap.selector, 0));
+        _do(agent, _pay(SHOP, 20e6));
+        assertEq(vault.node(0).status.used, 100e6);
+        vm.warp(block.timestamp + 1 days);
+        assertEq(vault.available(agent), 50e6);
+    }
+
+    /// @dev A payment inside the floor writes nothing above the payer.
+    function test_a_payment_inside_the_floor_stays_below() public {
+        uint256 before = vault.node(0).status.used;
+        _do(agent, _pay(SHOP, 20e6));
+        assertEq(vault.node(0).status.used, before);
+        _do(agent, _pay(SHOP, 1));
+        assertEq(vault.node(0).status.used, before + 1);
+    }
+
+    /// forge-config: default.fuzz.runs = 256
+    function testFuzz_available_is_exact(uint80 cap, uint80 floor, uint80 a, uint80 b, bool deeper) public {
+        cap = uint80(bound(cap, 1, 200e6));
+        floor = uint80(bound(floor, 0, cap < 80e6 ? cap : 80e6));
+        uint256 v = _addNode(0, 0, cap, floor);
+        if (deeper) {
+            uint256 below = bound(b, 1, 200e6);
+            v = _addNode(v, v, below, bound(a, 0, floor < below ? floor : below));
+        }
+        a = uint80(bound(a, 0, vault.available(agent)));
+        if (a != 0) _do(agent, _pay(SHOP, a));
+        uint256 most = vault.available(v);
+        uint256 snapshot = vm.snapshotState();
+        assertFalse(_can(v, _pay(SHOP, most + 1)));
+        vm.revertToState(snapshot);
+        if (most != 0) _do(v, _pay(SHOP, most));
+        assertEq(vault.available(v), 0);
+    }
+
+    // ---------------------------------------------------------------- money
+
+    function test_a_plain_transfer_is_a_deposit() public {
+        assertEq(vault.recordDeposit(), 0);
+        usd.mint(address(vault), 7);
+        vm.prank(address(0xBAD));
+        assertEq(vault.recordDeposit(), 7);
+        assertEq(vault.funds().free, 1000e6 + 7);
+    }
+
+    function test_only_the_root_withdraws() public {
+        bytes memory action = abi.encodeCall(IActions.withdraw, (SHOP, 1e6));
+        _fails(agent, action, abi.encodeWithSelector(Leash.OtherAuthority.selector, 0));
+        _fails(0, abi.encodeCall(IActions.withdraw, (SHOP, 1000e6 + 1)), abi.encodeWithSelector(Leash.NotEnoughFunds.selector));
+        vault.stopWithSecret(0, ROOT_STOP_SECRET);
+        vm.warp(block.timestamp + 1000 days);
+        _do(0, abi.encodeCall(IActions.withdraw, (SHOP, 1000e6))); // stopped and expired, and it still works
+        assertEq(usd.balanceOf(SHOP), 1000e6);
+    }
+
+    function test_other_tokens_can_be_withdrawn_but_not_the_vaults_own() public {
+        TestDollar other = new TestDollar();
+        other.mint(address(vault), 9);
+        bytes memory action = abi.encodeCall(IActions.withdrawOtherToken, (address(other), SHOP, 9));
+        _fails(agent, action, abi.encodeWithSelector(Leash.OtherAuthority.selector, 0));
+        _do(0, action);
+        assertEq(other.balanceOf(SHOP), 9);
+        action = abi.encodeCall(IActions.withdrawOtherToken, (address(usd), SHOP, 9));
+        assertFalse(_can(0, action));
+    }
+
+    /// @dev Not even the owner can take back money that was reserved for a payee, also not through a second address of the token.
+    function test_reserved_money_is_safe_from_the_root() public {
+        TwoAddressDollar coin = new TwoAddressDollar();
+        Leash.Settings memory s = _settings();
+        s.token = IERC20(address(coin));
+        vault = _create(s);
+        coin.mint(address(vault), 100e6);
+        vault.recordDeposit();
+        _do(0, abi.encodeCall(IActions.reserveStream, (SHOP, 1e6, uint40(block.timestamp + 1 days), 60, 0, 0)));
+        assertFalse(_can(0, abi.encodeCall(IActions.withdraw, (SHOP, 40e6 + 1))));
+        assertFalse(_can(0, abi.encodeCall(IActions.withdrawOtherToken, (address(coin.second()), SHOP, 100e6))));
+        assertEq(coin.balanceOf(address(vault)), 100e6);
+    }
+
+    /// @dev Otherwise somebody with a stolen key could lock the money for good, also where he may only pay trusted shops.
+    function test_no_reservation_lasts_longer_than_the_owner_allows() public {
+        Leash.Settings memory s = _settings();
+        s.maxTerm = 30 days;
+        vault = _create(s);
+        _fund(100e6);
+        uint40 last = uint40(block.timestamp + 30 days);
+        bytes memory tooLong = abi.encodeWithSelector(Leash.TooLong.selector);
+        _fails(0, abi.encodeCall(IActions.reserveStream, (SHOP, 1, last + 1, 1, 0, 0)), tooLong);
+        _fails(0, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, 1, last + 1, 0)), tooLong);
+        _do(0, abi.encodeCall(IActions.reserveStream, (SHOP, 1, last, 1, 0, 0)));
+        _do(0, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, 1, last, 0)));
+    }
+
+    /// @dev Without the guard, the receiver would have its own payment counted as a deposit.
+    function test_a_receiver_cannot_call_back_in() public {
+        HookDollar hook = new HookDollar();
+        Leash.Settings memory s = _settings();
+        s.token = IERC20(address(hook));
+        vault = _create(s);
+        hook.mint(address(vault), 100e6);
+        vault.recordDeposit();
+        HookReceiver receiver = new HookReceiver(vault);
+        _do(0, _pay(address(receiver), 40e6));
+        assertTrue(receiver.tried());
+        assertFalse(receiver.worked());
+        assertEq(bytes4(receiver.answer()), ReentrancyGuardTransient.ReentrancyGuardReentrantCall.selector);
+        assertEq(vault.funds().free, 60e6);
+        assertEq(vault.recordDeposit(), 0);
+    }
+
+    // ---------------------------------------------------------------- emergencies
+
+    function test_the_stop_secret_needs_no_signature() public {
+        uint256 child = _addNode(agent, agent, 10e6, 10e6);
+        vm.etch(PRECOMPILE, ""); // not even a working signature check
+        vm.expectRevert(Leash.BadSecret.selector);
+        vault.stopWithSecret(agent, "wrong");
+        vm.expectRevert(abi.encodeWithSelector(Leash.NoSuchNode.selector, 99));
+        vault.stopWithSecret(99, bytes32(agent));
+        vault.stopWithSecret(agent, bytes32(agent));
+        assertEq(vault.available(agent), 0);
+        assertEq(vault.available(child), 0);
+        vm.expectRevert(abi.encodeWithSelector(Leash.AlreadyStopped.selector, agent));
+        vault.stopWithSecret(agent, bytes32(agent));
+    }
+
+    function test_the_stop_secret_can_be_replaced_from_above() public {
+        bytes memory action = abi.encodeCall(IActions.setStopHash, (uint40(agent), _hash("fresh")));
+        _fails(agent, action, abi.encodeWithSelector(Leash.NotAbove.selector, agent, agent));
+        _do(0, action);
+        vm.expectRevert(Leash.BadSecret.selector);
+        vault.stopWithSecret(agent, bytes32(agent));
+        vault.stopWithSecret(agent, "fresh");
+        _do(0, abi.encodeCall(IActions.setStopHash, (0, _hash("fresh root"))));
+        vault.stopWithSecret(0, "fresh root");
+    }
+
+    function test_emergency_withdrawal_without_any_working_key() public {
+        bytes32 id = _do(agent, abi.encodeCall(IActions.reserveStream, (SHOP, 1e6, uint40(block.timestamp), 5, 0, 0)));
+        vm.etch(PRECOMPILE, "");
+        vault.stopWithSecret(0, ROOT_STOP_SECRET);
+        vm.expectRevert(Leash.BadSecret.selector);
+        vault.emergencyWithdraw("wrong");
+        vm.prank(address(0xBAD)); // whoever has the secret, the money goes to the emergency address
+        vault.emergencyWithdraw(EMERGENCY_SECRET);
+        assertEq(usd.balanceOf(EMERGENCY_ADDRESS), 995e6);
+        assertEq(vault.reserved(), 5e6, "reservations stay with their payees");
+        // what is released later can be withdrawn in the same way
+        vault.release(id);
+        vault.emergencyWithdraw(EMERGENCY_SECRET);
+        assertEq(usd.balanceOf(EMERGENCY_ADDRESS), 1000e6);
+        vault.emergencyWithdraw(EMERGENCY_SECRET);
+    }
+
+    function test_all_nodes_are_inactive_after_the_root_expires() public {
+        vm.warp(block.timestamp + 366 days);
+        _fails(agent, _pay(SHOP, 1), abi.encodeWithSelector(Leash.NotActive.selector, agent));
+        _fails(0, _pay(SHOP, 1), abi.encodeWithSelector(Leash.NotActive.selector, 0));
+        _do(0, abi.encodeCall(IActions.setLimits, (0, 100e6, 100e6, uint40(block.timestamp + 1 days))));
+        _do(0, abi.encodeCall(IActions.setLimits, (uint40(agent), 50e6, 20e6, uint40(block.timestamp + 1 days))));
+        _do(agent, _pay(SHOP, 1));
+    }
+
+    // ---------------------------------------------------------------- making vaults
+
+    function test_the_address_of_a_vault_depends_on_all_settings() public {
+        Leash.Settings memory s = _settings();
+        address root = _authority(Key(false, ROOT));
+        address id = root;
+        address where = factory.predict(s, id, "salt");
+        assertFalse(factory.isVault(where));
+        assertEq(factory.create(s, root, "salt"), where);
+        assertTrue(factory.isVault(where));
+        vm.prank(address(0xBAD));
+        assertEq(factory.create(s, root, "salt"), where, "creating it again changes nothing");
+
+        assertTrue(factory.predict(s, id, "other") != where);
+        s.emergencyAddress = address(0xBAD);
+        assertTrue(factory.predict(s, id, "salt") != where);
+        s = _settings();
+        s.cap += 1;
+        assertTrue(factory.predict(s, id, "salt") != where);
+        assertTrue(factory.predict(_settings(), _id(Key(false, 1)), "salt") != where);
+
+        Leash v = Leash(where);
+        assertEq(address(v.token()), address(usd));
+        assertEq(v.emergencyAddress(), EMERGENCY_ADDRESS);
+        assertEq(v.node(0).authority, id);
+        assertEq(address(v.signers()), address(signers));
+        assertTrue(v.isTrustedForwarder(address(forwarder)));
+        assertEq(v.size(), 1);
+        assertEq(v.epoch(), block.timestamp / 1 days);
+    }
+
+    function test_invalid_settings_are_refused() public {
+        address root = _authority(Key(false, ROOT));
+        for (uint256 i; i < 7; ++i) {
+            Leash.Settings memory s = _settings();
+            if (i == 0) s.token = IERC20(address(0xBAD));
+            if (i == 1) s.emergencyAddress = address(0);
+            if (i == 2) s.period = 59;
+            if (i == 3) s.maxDepth = 33;
+            // the emergency withdrawal would not help
+            if (i == 4) s.emergencyAddress = address(usd);
+            if (i == 5) s.emergencyHash = 0;
+            if (i == 6) s.emergencyHash = s.stopHash;
+            vm.expectRevert(Leash.BadSettings.selector);
+            factory.create(s, root, 0);
+        }
+        // whoever owns a vault has to withstand a quantum computer
+        root = _authority(Key(true, 1));
+        vm.expectRevert(Leash.PostQuantumOnly.selector);
+        factory.create(_settings(), root, 0);
+    }
+
+    function test_reading_the_tree() public {
+        _addNode(agent, agent, 10e6, 5e6);
+        bytes[] memory questions = new bytes[](3);
+        for (uint256 i; i < 3; ++i) {
+            questions[i] = abi.encodeCall(vault.node, (i));
+        }
+        bytes[] memory answers = vault.multicall(questions);
+        assertEq(abi.decode(answers[2], (Leash.Node)).status.parent, agent);
+        assertEq(abi.decode(answers[1], (Leash.Node)).limits.childFloors, 5e6);
+        assertEq(vault.available(99), 0);
+    }
+}

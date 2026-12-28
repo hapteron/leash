@@ -1,0 +1,151 @@
+# Design Overview
+
+Every owner has a vault of their own. It holds the money, the tree of budgets, and what was reserved for payees. Its code can
+never change: there is no proxy, no administrator and no upgrade.
+
+| Contract | Job |
+|---|---|
+| `Leash` | One vault |
+| `HashChains` | Checks what was paid in a stream |
+| `Signers` | Makes a small contract for each post-quantum key and each group of keys, so that other contracts can check their signatures (ERC-1271) |
+| `Forwarder` | Carries out signed requests, whoever sends them |
+| `LeashFactory` | Makes vaults at addresses that commit to all their settings, and remembers them |
+
+As much as possible comes from OpenZeppelin Contracts 5.6.1, which is used unchanged.
+
+## Budgets
+
+Every agent is a node of a tree, and node 0 is the owner. Budgets are counted per epoch, for example per day. Each node has two
+limits:
+
+- The **cap** is the most that the node and everything below it can spend. The caps of its children may add up to more than its
+  own cap, because not all of them spend everything on the same day.
+- The **floor** is the part of its parent's budget that the node is guaranteed. The floors of its children may not add up to more
+  than its own floor.
+
+A child counts against its parent for its floor or for what it has spent, whichever is more. A payment is accepted if the node and
+all nodes above it are active (neither stopped nor expired), allow the payee and stay within their caps, and if the vault has the
+money. `available` returns how much a node can spend at the moment.
+
+A node can add nodes below itself. Only nodes above a node can change its limits, its key, its secret and its list of payees. They
+can also stop it without its secret, and so can the node itself. The owner can change their own limits, key and secret.
+
+## Who Can Act
+
+Every node belongs to an account: a wallet, a contract, or a post-quantum key. The account calls the vault itself, or it signs a
+request (EIP-712), and then anybody can send this request and pay for the gas. Several calls in one request are carried
+out together or not at all (`multicall`), or each on its own (`tryMulticall`).
+
+The account of a post-quantum key is a small contract at an address that is computed from the public key. It confirms
+signatures (ERC-1271) and asks the precompiles of X Layer for that: ML-DSA-65 at `0x786C617965720000000000000000000000000100`,
+SLH-DSA-SHA2-128s at `0x786C617965720000000000000000000000000101`. What is signed has the format of
+[Hapteron](https://github.com/hapteron/hapteron).
+
+A quantum computer could forge the signatures of ordinary wallets. So a node counts as classical unless its account is a
+post-quantum key, or a group made by `Signers` that cannot sign without one. With the setting `pqOnly`, a vault refuses
+classical nodes. This cannot be changed later. The key of the owner always has to be post-quantum.
+
+## Reservations
+
+Money can be reserved for a payee who collects it later. It counts against the budget at once. After the reservation has expired,
+anybody can call `release`, and then what is left can be spent again.
+
+- A **one-time payment** is a transfer with EIP-3009. The vault confirms it to the token when somebody shows the secret of this
+  payment. This is how agents pay shops that accept x402.
+- A **stream** pays for many small units. The buyer makes hash chains and puts only the root of a Merkle tree on the chain. Each
+  payment is one more link of a chain, and the last link is worth everything before it. The seller claims all of it at once.
+
+## Secrets
+
+The chain stores the hash of a secret for every node, and another one for the vault. Whoever shows the secret of a node stops it
+and everything below it. Whoever shows the emergency secret sends the free money to an address that was fixed when the vault was
+made. Both work without any signature, also when the precompiles are switched off.
+
+## Gas Costs
+
+Whole transactions with real signatures, on the local chain of [`devnet/`](../devnet/chain.ts). Its precompiles cost what those of
+X Layer cost in December 2026. `npm run gas` prints this table.
+
+| | Gas |
+|---|---|
+| create the account of an ML-DSA-65 key, once for all vaults | 512,784 |
+| create a vault | 3,652,196 |
+| record a deposit | 53,978 |
+| add a node whose account exists | 251,894 |
+| pay, ML-DSA-65, 1 level below the owner | 161,237 |
+| pay, ML-DSA-65, 2 levels below the owner | 172,462 |
+| pay, ML-DSA-65, 4 levels below the owner | 194,717 |
+| pay, ML-DSA-65, 8 levels below the owner | 239,166 |
+| pay inside a floor | 159,180 |
+| pay, SLH-DSA-128s | 341,120 |
+| pay, ML-DSA-65 and SLH-DSA-128s both | 478,780 |
+| pay, signed by a wallet (classical) | 96,113 |
+| pay, called by the account of the node itself (classical) | 72,605 |
+| ten payments in one request of one agent | 336,966 |
+| 2 agents with the same key pay, one signature (96,190 each) | 192,380 |
+| 10 agents with the same key pay, one signature (41,070 each) | 410,700 |
+| 50 agents with the same key pay, one signature (30,088 each) | 1,504,420 |
+| reserve a one-time payment (x402) | 226,710 |
+| the shop collects the one-time payment | 74,767 |
+| release the collected payment | 45,423 |
+| reserve a stream of 1,048,576 units | 220,891 |
+| claim all of it, with one link | 76,520 |
+| stop a node with its secret | 43,258 |
+| emergency withdrawal | 40,637 |
+
+## What Is Guaranteed
+
+- In one epoch, a node and everything below it never spend or reserve more than the cap of the node. If the cap was changed in
+  this epoch, the highest one counts.
+- An active node can spend its floor in every epoch, whatever is done by nodes that are neither above nor below it, as long as the
+  money in the vault covers all floors.
+- A node that was stopped, or one below it, never pays or reserves again. Nobody can undo this. Whoever has the secret can always
+  stop the node, unless a node above it has replaced the secret before.
+- The vault always has the money for all reservations. Before a reservation expires, only its payee can give it back.
+- From a reservation, nobody receives more than was reserved, and a one-time payment is collected at most once.
+- Free money leaves the vault only through payments within the budgets, a withdrawal by the owner, or the emergency secret.
+- A signed request happens at most once, unchanged, before its deadline, on one chain and for one vault. Whoever sends it can only
+  choose the moment. In a list of independent calls, the moment can decide which of them are skipped.
+- A node that is not marked as classical cannot act without a signature of its own ML-DSA-65 or SLH-DSA key.
+
+This holds under the following conditions. The token is an ordinary ERC-20 token without fees, which calls nobody when it moves
+money. The precompiles give the right answers. ML-DSA-65 and SLH-DSA cannot be forged, and SHA-256 and Keccak-256 are not broken.
+
+The rules for budgets, reservations and stopping are [proven in Lean](../lean/README.md). That the contracts follow these rules is
+tested and not proven. What this list says about signatures, secrets, signed requests and the collection of one-time payments is
+only tested.
+
+## What Is Not Guaranteed
+
+- That an agent spends its budget well. The vault only limits how much an agent can spend and who can receive it.
+- Around the end of an epoch, a node can spend its cap twice within seconds: once before the new epoch begins and once after.
+- With the stolen key of an agent, up to one cap per epoch is lost until the node is stopped. What was reserved with it stays
+  reserved until the reservations expire, at most for the `maxTerm` of the vault.
+- With the stolen key of the owner, all free money can be withdrawn at once, also after node 0 was stopped. Only the emergency
+  secret helps, if it is used first. If the owner's key is lost, the emergency secret is also the only way to get the money out.
+- A lower cap does not take back what was already spent. To close a branch at once, stop it.
+- The floor of a stopped node is only free for others in the next epoch. A node that has expired keeps its floor until a node
+  above it changes that.
+- A seller who does not claim before the reservation expires can lose the money. Claim hours before, not minutes, because
+  somebody could fill the blocks until then.
+- The vault also confirms a one-time payment that the token cannot carry out. A shop delivers when the transfer has succeeded.
+- A one-time payment that was collected counts as reserved until somebody calls `release`. Until then, `recordDeposit` counts new
+  deposits too low. In an emergency, call `release` first, then `recordDeposit`, then `emergencyWithdraw`.
+- Anybody can make a vault for anybody, also with an emergency address of their own. Pay only into the address that `predict`
+  gives for your settings. `Vault.create` in the SDK returns this address.
+- Tokens that are sent to the account of a post-quantum key come out again only if the token accepts signatures of contracts.
+- The issuer of the token can freeze it.
+- X Layer can switch its precompiles off. Then agents with post-quantum keys cannot pay, and the owner cannot withdraw. Only the
+  secrets still work.
+- LEASH only protects the vault. The chain itself, the issuer of the token and the accounts of payees also have to withstand a
+  quantum computer.
+
+## What Was Tested and What Was Not
+
+The tests of the contracts run in Foundry, where stand-ins answer for the precompiles, without real signatures. The tests of the SDK
+use the same contracts on the local chain in `devnet/`, with real signatures that another library checks. Long random runs compare
+the contracts with [the rules in Lean](../CONTRIBUTING.md#comparing-the-contract-with-the-rules) and with a second model of the
+budgets.
+
+The contracts have not run on X Layer yet, neither with its precompiles nor with its stablecoins. No service that collects x402
+payments for shops has been tried.

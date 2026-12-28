@@ -1,0 +1,52 @@
+{
+  "name": "leash",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Budgets for AI agents that pay on their own, with post-quantum keys. Contracts for X Layer and a TypeScript library.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hapteron/leash.git"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "forge build --root contracts && node scripts/abi.ts && tsc -p tsconfig.build.json",
+    "check": "tsc",
+    "test": "node --test test/*.test.ts",
+    "gas": "node scripts/gas.ts",
+    "format": "prettier --write . && forge fmt --root contracts"
+  },
+  "dependencies": {
+    "@noble/curves": "2.5.2",
+    "@noble/hashes": "2.5.1",
+    "hapteron": "file:../hapteron/bindings/typescript",
+    "viem": "2.58.15"
+  },
+  "devDependencies": {
+    "@ethereumjs/evm": "10.2.0",
+    "@ethereumjs/vm": "10.2.0",
+    "@noble/post-quantum": "0.8.1",
+    "@openzeppelin/contracts": "5.6.1",
+    "@types/node": "24.19.5",
+    "forge-std": "github:foundry-rs/forge-std#v1.18.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3"
+  },
+  "files": [
+    "dist"
+  ],
+  "prettier": {
+    "semi": false,
+    "singleQuote": true,
+    "printWidth": 130
+  }
+}
