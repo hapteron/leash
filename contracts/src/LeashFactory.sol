@@ -19,7 +19,8 @@ contract LeashFactory {
     event Created(address indexed vault, address indexed token, address indexed emergencyAddress);
 
     /// @param root The account of the owner, made by `signers`.
-    /// @dev Calling it again with the same settings returns the same vault, so being front-run does no harm.
+    /// @dev Calling it again with the same settings returns the same vault, so being front-run does no harm. Only the token can make a
+    /// difference: a vault that was made before the token got EIP-3009 never has one-time payments.
     function create(Leash.Settings calldata s, address root, bytes32 salt) external returns (address vault) {
         vault = predict(s, root, salt);
         if (isVault[vault]) return vault;

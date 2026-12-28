@@ -42,7 +42,7 @@ ordinary wallet. This was measured on a local chain, see [all gas costs](contrac
 
 When an agent buys many small things from the same seller, it signs only at the beginning. One transaction reserves the money, for
 209,000 gas. After that, a payment is one hash, which the seller can check without the chain. One transaction at the end claims all
-of them. For 1,048,576 payments, it costs 76,300 gas.
+of them. For 1,048,576 payments, it costs 73,000 gas.
 
 The picture has as many pixels as this stream has payments, one for each. A pixel is white if the hash of its payment is below the
 brightness of the drawing at this point, and blue if not. The hashes come from this library, for a stream whose id and seed are zero.
@@ -53,7 +53,7 @@ An owner adds an agent with a limit of 10 dollars a day, 2 of them guaranteed. T
 
 ```typescript
 const limits = { cap: 10_000_000n, floor: 2_000_000n, expiry: now + 30 * day }
-const draft = vault.draft(0).addNode(0, limits, agent.authority, stopHashOf(0, agentSecret), node)
+const draft = vault.draft(0).addNode(0, limits, agent.authority, stopHashOf(vault, 0, agentSecret), node)
 await vault.send(owner, draft)
 
 await vault.send(agent, vault.draft(node).pay(shop, 250_000n)) // 0.25 dollars

@@ -58,6 +58,7 @@ test('the examples of the guide work', async () => {
     [true],
     [104, 100],
     [10_000_000n - (paid - 10_400n) - 64n * 1024n * 100n],
+    [10_000_000n],
     [0n],
   ])
 })

@@ -158,6 +158,68 @@ contract StreamsTest is LeashTest {
         assertEq(vault.claim(b.id, 2, 5, paid, path), 37 * PRICE);
     }
 
+    /// @dev The buyer makes the tree, so the hashes can also fit for a position that the stream does not have. It still pays nothing.
+    function test_positions_that_do_not_exist() public {
+        uint256 length = 4;
+        bytes32[] memory path = new bytes32[](1);
+        // the second chain of the tree has the number 2
+        bytes32 id = vault.reservationId(agent, bytes32(nextNonce));
+        path[0] = _leaf(id, 0, length, _last(id, 0));
+        _reserveRoot(_pair(path[0], _leaf(id, 2, length, _last(id, 2))), length, 1);
+        _notThere(id, 2, 1, _link(id, 2, length, _last(id, 2), 1), path);
+        // link 0 would be worth the whole chain before it
+        id = vault.reservationId(agent, bytes32(nextNonce));
+        path[0] = _leaf(id, 0, length, _last(id, 0));
+        _reserveRoot(_pair(path[0], _leaf(id, 1, length, _last(id, 1))), length, 1);
+        _notThere(id, 1, 0, _link(id, 1, length, _last(id, 1), 0), path);
+        // the first chain has one link more than all others
+        id = vault.reservationId(agent, bytes32(nextNonce));
+        path[0] = _leaf(id, 1, length, _last(id, 1));
+        _reserveRoot(_pair(path[0], _leaf(id, 0, length + 1, _last(id, 0))), length, 1);
+        _notThere(id, 0, length + 1, _last(id, 0), path);
+        // the tree is higher or lower than the stream says
+        for (uint8 height; height < 3; height += 2) {
+            id = vault.reservationId(agent, bytes32(nextNonce));
+            path[0] = keccak256("sibling");
+            _reserveRoot(_pair(path[0], _leaf(id, 0, length, _last(id, 0))), length, height);
+            _notThere(id, 0, 1, _link(id, 0, length, _last(id, 0), 1), path);
+        }
+    }
+
+    function _reserveRoot(bytes32 root, uint256 length, uint8 height) private {
+        uint40 expiry = uint40(block.timestamp + 1 hours);
+        _do(agent, abi.encodeCall(IActions.reserveStream, (SELLER, uint80(PRICE), expiry, uint16(length), height, root)));
+    }
+
+    function _notThere(bytes32 id, uint256 chain, uint256 link, bytes32 value, bytes32[] memory path) private {
+        vm.expectRevert(Leash.BadLink.selector);
+        vault.claim(id, chain, link, value, path);
+    }
+
+    /// @dev Otherwise the seller could claim a second stream with the links of the first one.
+    function test_an_id_is_used_once() public {
+        bytes32 salt = bytes32(nextNonce);
+        Chains memory b = _reserve(4, 1);
+        bytes memory again = abi.encodeCall(
+            Leash.reserveStream,
+            (uint32(agent), salt, SELLER, uint80(PRICE), uint40(block.timestamp + 1 hours), 4, 1, b.tree[1][0])
+        );
+        bytes memory no = abi.encodeWithSelector(Leash.AlreadyReserved.selector, b.id);
+        _refusedToAgent(again, no);
+        _claim(b, 8);
+        _refusedToAgent(again, no);
+        vm.prank(SELLER);
+        vm.expectRevert(Leash.NothingToDo.selector); // nothing is left to release
+        vault.release(b.id);
+    }
+
+    function _refusedToAgent(bytes memory data, bytes memory err) private {
+        vm.prank(_account(keys[address(vault)][agent]));
+        (bool done, bytes memory why) = address(vault).call(data);
+        assertFalse(done);
+        assertEq(why, err);
+    }
+
     function test_links_are_worth_nothing_in_another_reservation() public {
         Chains memory a = _reserve(16, 3);
         // the buyer makes the mistake of using the same secrets and the same root again

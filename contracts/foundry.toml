@@ -17,7 +17,7 @@ optimizer_runs = 200
 via_ir = true
 bytecode_hash = "none"
 cbor_metadata = false
-fs_permissions = [{ access = "read", path = "./test/runs" }]
+fs_permissions = [{ access = "read", path = "./test/runs.txt" }]
 gas_limit = "18446744073709551615"
 
 # The default sequence of the compiler without "S", the UnusedStoreEliminator. That step can remove a write that is needed

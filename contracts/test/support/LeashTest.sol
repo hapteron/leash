@@ -56,8 +56,8 @@ abstract contract LeashTest is Test {
             pqOnly: false,
             cap: 100e6,
             expiry: uint32(block.timestamp + 365 days),
-            stopHash: _stopHash(0, ROOT_STOP_SECRET),
-            emergencyHash: _hash("emergency", 0, EMERGENCY_SECRET)
+            stopHash: _rootStopHash(ROOT_STOP_SECRET),
+            emergencyHash: _hash("emergency", EMERGENCY_SECRET)
         });
     }
 
@@ -68,18 +68,26 @@ abstract contract LeashTest is Test {
 
     // ---------------------------------------------------------------- keys and signatures
 
-    /// @dev A vault stores the hash of a secret together with what the secret is for, and for the secret that stops a node also the
-    /// parent of the node.
-    function _hash(bytes32 purpose, uint256 place, bytes32 secret) internal pure returns (bytes32) {
-        return keccak256(bytes.concat(purpose, bytes32(place), secret));
+    /// @dev A vault stores the hash of a secret together with what the secret is for.
+    function _hash(bytes32 purpose, bytes32 secret) internal pure returns (bytes32) {
+        return keccak256(bytes.concat(purpose, secret));
     }
 
-    function _stopHash(uint256 parent, bytes32 secret) internal pure returns (bytes32) {
-        return _hash("stop", parent, secret);
+    function _rootStopHash(bytes32 secret) internal pure returns (bytes32) {
+        return _hash("stop", secret);
+    }
+
+    /// @dev The hash of the secret that stops a child of `parent` also contains the vault.
+    function _stopHash(uint256 parent, bytes32 secret) internal view returns (bytes32) {
+        return keccak256(
+            bytes.concat(
+                "stop", bytes28(0), bytes32(block.chainid), bytes32(uint256(uint160(address(vault)))), bytes32(parent), secret
+            )
+        );
     }
 
     function _paymentHash(bytes32 secret) internal pure returns (bytes32) {
-        return _hash("payment", 0, secret);
+        return _hash("payment", secret);
     }
 
     /// @dev The account of a key. For a post-quantum key, its signer is created if that has not happened yet.

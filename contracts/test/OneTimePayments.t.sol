@@ -130,6 +130,8 @@ contract OneTimePaymentsTest is LeashTest {
         assertEq(vault.available(agent), 50e6);
         vm.expectRevert("invalid signature");
         _collect(id, SHOP, 3e6, SECRET);
+        vm.expectRevert("invalid signature"); // not even a transfer of nothing, which is what is left
+        _collect(id, SHOP, 0, SECRET);
     }
 
     /// @dev A shop whose account is a post-quantum key cannot call the vault. It signs, and somebody else sends it.

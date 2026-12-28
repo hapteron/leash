@@ -17,7 +17,7 @@ Vocabulary
 * **childFloors**: the sum of the floors of a node's children, without those that were stopped.
 * **used**: what counts against the cap in the current epoch.
 * **cost**: what a node costs its parent, `max floor used`. All budgets follow from this one rule.
-* **reservation**: money set aside for one payee, who collects it later (streams and one-time payments).
+* **reservation**: money set aside for one payee, who collects it later: a one-time payment in whole, a stream in parts.
 * **free**: the money that is not in a reservation.
 * **funds**: the money of an epoch, which is the free money and what was already spent or reserved in it.
 -/
@@ -52,6 +52,7 @@ structure Reservation where
   epoch : Nat
   left  : Nat
   expiry  : Nat
+  oneTime : Bool
   deriving Repr, DecidableEq, Inhabited
 
 structure Tree where
@@ -118,8 +119,8 @@ def under (f : Nat → Node) (u v : Nat) : Bool :=
     else if _h : (f v).parent < v then under f u (f v).parent else false)
 termination_by v
 
-/-- Replace `old` by `new` in the sum of child floors of node `p`. The counter is first brought into the current epoch,
-so a floor that is given up can be spent by others only from the next epoch on. If both are the same, nothing changes. -/
+/-- Replace `old` by `new` in the sum of child floors of node `p`. The counter is first brought into the current epoch with the old
+sum, so this alone changes nothing in this epoch. If both are the same, nothing changes at all. -/
 def replaceChildFloor (e : Nat) (f : Nat → Node) (p old new : Nat) : Nat → Node :=
   if old = new then f
   else
@@ -163,14 +164,14 @@ inductive Op where
   | stopNode      (by_ v : Nat)
   | stopWithSecret     (v : Nat)
   | pay      (v payee amount : Nat)
-  | reserve  (v payee amount expiry : Nat)
+  | reserve  (v payee amount expiry : Nat) (oneTime : Bool)
   | claim    (i amount : Nat)
   | release  (i : Nat) (agreed : Bool)
   deriving Repr, DecidableEq
 
 namespace Tree
 
-/-- Stop node `v` for good. From the next epoch on, its floor is available to the other nodes of the parent again. A node that is
+/-- Stop node `v` for good. From the next epoch on, others can spend what its floor had taken from the parent. A node that is
 stopped already stays as it is. If that was refused, a node could stop itself first, and a list of requests that stops it and
 others would fail as a whole. -/
 def doStop (t : Tree) (e v : Nat) : Tree :=
@@ -256,17 +257,19 @@ def step (t : Tree) (now : Nat) : Op → Option Tree
     if v < t.size ∧ under t.node s v = true ∧ t.mayAct now s = true then some (t.doStop (t.epochAt now) v) else none
   | .stopWithSecret v => if v < t.size then some (t.doStop (t.epochAt now) v) else none
   | .pay v payee a => t.spend now v payee a
-  | .reserve v payee a expiry =>
+  | .reserve v payee a expiry oneTime =>
     if expiry ≤ now + t.maxTerm then
       match t.spend now v payee a with
       | some t' => some { t' with
           reservationCount := t.reservationCount + 1
           reservation := upd t.reservation t.reservationCount
-            { node := v, payee := payee, epoch := t.epochAt now, left := a, expiry := expiry } }
+            { node := v, payee := payee, epoch := t.epochAt now, left := a, expiry := expiry, oneTime := oneTime } }
       | none => none
     else none
   | .claim i q =>
-    if i < t.reservationCount ∧ 0 < q ∧ q ≤ (t.reservation i).left then
+    -- The token pays out a one-time payment, in whole and only before it expires.
+    if i < t.reservationCount ∧ 0 < q ∧ q ≤ (t.reservation i).left
+        ∧ ((t.reservation i).oneTime = true → q = (t.reservation i).left ∧ now < (t.reservation i).expiry) then
       some { t with reservation := upd t.reservation i { t.reservation i with left := (t.reservation i).left - q } }
     else none
   | .release i agreed =>
@@ -297,7 +300,7 @@ def initial (period maxDepth maxTerm cap expiry : Nat) (pqOnly : Bool) : Tree wh
   funds := 0
   fundsEpoch := 0
   reservationCount := 0
-  reservation := fun _ => { node := 0, payee := 0, epoch := 0, left := 0, expiry := 0 }
+  reservation := fun _ => { node := 0, payee := 0, epoch := 0, left := 0, expiry := 0, oneTime := false }
 
 end Tree
 

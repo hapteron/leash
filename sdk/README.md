@@ -37,7 +37,9 @@ const token = usd.address // money for a vault: await usd.write.mint([vault.addr
 ## A Vault and an Agent
 
 ```ts
-import { Algorithm, Key, RefusedByVault, Vault, emergencyHashOf, isStopSecret, newSecret, stopHashOf } from 'leash'
+import {
+  Algorithm, Key, RefusedByVault, Vault, emergencyHashOf, isStopSecret, newSecret, rootStopHashOf, stopHashOf,
+} from 'leash'
 import { zeroHash } from 'viem'
 
 const [owner, agent] = [Key.generate(Algorithm.ML_DSA_65), Key.generate(Algorithm.ML_DSA_65)]
@@ -54,7 +56,7 @@ const settings = {
   pqOnly: true, //              every node needs a post-quantum key
   cap: 100_000_000n, //         100 dollars a day for all agents together
   expiry: now + 365 * day, //   after that, no agent can pay until the owner sets a later time
-  stopHash: stopHashOf(0, stopSecret), //             whoever knows this secret can stop all payments for good
+  stopHash: rootStopHashOf(stopSecret), //            whoever knows this secret can stop all payments for good
   emergencyHash: emergencyHashOf(emergencySecret), // whoever knows this secret can send the money to `emergencyAddress`
 }
 // With another number instead of `zeroHash`, the same owner and settings give another vault.
@@ -74,17 +76,18 @@ await vault.recordDeposit()
 const agentSecret = newSecret()
 const node = await vault.size() // the number that the new node will get
 const limits = { cap: 10_000_000n, floor: 2_000_000n, expiry: now + 30 * day }
-await vault.send(owner, vault.draft(0).addNode(0, limits, agent.authority, stopHashOf(0, agentSecret), node))
+await vault.send(owner, vault.draft(0).addNode(0, limits, agent.authority, stopHashOf(vault, 0, agentSecret), node))
 console.log(isStopSecret(await vault.tree(), node, agentSecret)) // true: this secret stops the agent
 
 await vault.send(agent, vault.draft(node).pay(shop, 250_000n))
 ```
 
-The hash of the stop secret contains the number of the node above, here 0. With another number the secret would not work, so check it
-once, as above.
+The hash of the stop secret is made for this vault and for the number of the node above, here 0. For another vault or with another
+number the secret would not work, so check it once, as above.
 
-The agent can spend 10 dollars a day, and 2 of them are guaranteed, whatever the other agents spend. What goes beyond its
-limits is refused. Nothing is sent then, and nothing is paid for:
+The agent can spend 10 dollars a day, and 2 of them are guaranteed, whatever the other agents spend, if the free money in the
+vault is enough for all such guarantees at the beginning of the day. What goes beyond its limits is refused. Nothing is sent then, and nothing is
+paid for:
 
 ```ts
 try {
@@ -105,10 +108,25 @@ These are calls of a `Draft` of a node above, such as `vault.draft(0)`. Only the
 |---|---|
 | `setLimits(node, limits)` | Sets a new cap, floor and expiry. For node 0, floor and cap have to be the same |
 | `setAuthority(node, key.authority)` | Sets a new key |
-| `setStopHash(node, stopHashOf(parent, secret))` | Sets a new secret that stops the node. `parent` is the node above it |
+| `setStopHash(node, stopHashOf(vault, parent, secret))` | Sets a new secret that stops the node. `parent` is the node above it. For node 0, use `rootStopHashOf(secret)` |
 | `restrictPayees(node, true)`, `allowPayee(node, payee)` | The node and everything below it can pay only the payees on its list. Without this, they can pay anybody |
 | `stopNode(node)` | Stops the node and everything below it, without the secret |
-| `withdraw(to, amount)` | Takes money out of the vault. Only for the owner |
+| `withdraw(to, amount)` | Takes out this amount. Only for the owner. The vault refuses it if less is free, for example because an agent has just paid |
+| `withdrawAll(to)` | Takes out all free money, however much that is. What an agent has just reserved is not free, so stop the agents in the same draft |
+
+Of the calls in one draft, all happen or none. To change the limits of several nodes, send a draft for each of them with `sendAll`.
+In one draft, no limit would change if one of these nodes has just stopped itself.
+
+A floor counts against the budget above it as soon as the node is added, and the floor of a stopped node counts until the end of the
+day. So the vault can refuse a new node with `OverCap`, for example if it should replace a stopped one on the same day. Then raise the
+cap above it for a moment, in the same draft. On this day, all agents together can then spend more than usual:
+
+```typescript
+const draft = vault.draft(0)
+draft.setLimits(0, { cap: 110_000_000n, floor: 110_000_000n, expiry })
+draft.addNode(0, limits, agent.authority, stopHashOf(vault, 0, secret))
+draft.setLimits(0, { cap: 100_000_000n, floor: 100_000_000n, expiry }) // as before
+```
 
 ## Keys
 
@@ -211,7 +229,8 @@ sequenceDiagram
 
 ```ts
 import {
-  canCollect, chooseRequirement, collectArgs, createPaymentPayload, fromHeader, toHeader, type PaymentPayload, type PaymentRequired,
+  canCollect, chooseRequirement, collectArgs, createPaymentPayload, fromHeader, toHeader, wasCollected,
+  type PaymentPayload, type PaymentRequired,
 } from 'leash'
 
 // what the shop answered with the status 402, in the header HEADERS.required
@@ -231,13 +250,19 @@ const header = toHeader(createPaymentPayload(required, accepted, vault.address, 
 const [asked] = required.accepts
 const received = fromHeader<PaymentPayload>(header)
 if (!(await canCollect(reader, received, asked!))) throw new Error('this payment is not good')
-await transferWithAuthorization(collectArgs(received)) // a call of the token. Deliver when it has succeeded.
+const collecting = await transferWithAuthorization(collectArgs(received)) // a call of the token
+const receipt = await reader.waitForTransactionReceipt({ hash: collecting })
+if (!wasCollected(receipt, received, asked!)) throw new Error('no money has come') // otherwise deliver
 
 await vault.release(payment.id) // anybody can do this afterwards, or when the reservation has expired
 ```
 
 This needs a token with EIP-3009 that accepts signatures of contracts (ERC-1271) of any length. If a service collects for the shop,
 it has to accept such signatures too.
+
+Some tokens, such as USDG, do not fail if a payment is collected a second time: the transaction succeeds, but no money moves. So do
+not deliver only because the transaction has succeeded. Otherwise a buyer can use one payment several times. `wasCollected` looks for
+the event `AuthorizationUsed` of the token. A service that collects for the shop has to do the same.
 
 ## Streams of Small Payments
 
@@ -299,6 +324,8 @@ messages at the beginning are not: they show the reservation and the public keys
   dishonest seller can get up to `maxLost + window` units without delivering them.
 - **Claiming.** Your program has to call `seller.claim` before the reservation expires, because after that the money can go back to
   the buyer. The seller stops delivering four hours before that. The option `seconds` changes this.
+- **Length of the chains.** For every link of a chain, a claim costs the seller about 100 gas. So the seller refuses chains of more than
+  1,024 links. The option `maxChainLength` changes this.
 - **Restarts.** The buyer stores `seed` and `chains.id`, and after every delivery `buyer.received` and `buyer.lost`. If the stored
   numbers are too old, the stream cannot go on. With them, `new HashChains(id, seed, 64, 10)` makes the same chains again, and
   `new Buyer` takes `received` and `lost` as options. The seller stores `seller.records()` after every delivery, and gives it to
@@ -312,12 +339,19 @@ messages at the beginning are not: they show the reservation and the public keys
 ## Reading the Tree
 
 ```ts
-import { available, quantumExposure } from 'leash'
+import { available, possibleLoss, quantumExposure } from 'leash'
 
 const tree = await vault.tree()
-console.log(available(tree, node)) //     what this node can spend now
-console.log(quantumExposure(tree)) // 0n  the most that could be lost per day if signatures of wallets could be forged
+console.log(available(tree, node)) // what this node can spend now
+const { authority } = tree.nodes[node]!
+console.log(possibleLoss(tree, (n) => n.authority === authority)) // 10000000n  the most that can be lost per day if its key is stolen
+console.log(quantumExposure(tree)) // 0n  the most that can be lost per day if signatures of wallets can be forged
 ```
+
+The last two numbers are the most that can be spent or reserved in one day, with the limits as they are now. They can be much less than the
+caps together, because no node can lose more than its own cap, and what is guaranteed to other nodes stays there, unless they are
+stopped. They do not look at how much money the vault has, and at lists of payees. With the key of the owner, all free money can be lost
+at once.
 
 ## Stopping an Agent
 
@@ -352,10 +386,13 @@ For node 0, the owner sets a new stop secret.
 
 ## Before You Use It
 
-- Use every secret once, for one thing. Whoever has seen it can use it wherever its hash was used again.
+- Use every secret once, for one thing in one vault. Whoever has seen it can use it wherever its hash was used again. Show it only for
+  this vault, even if another one has the same hash: anybody can make a vault for your key.
 - If a request adds a node and other calls in it name this node, pass its number to `addNode`. If somebody else adds a node in
   the meantime, the request is refused instead of changing the wrong node. With a stolen key, somebody could cause this again and
   again. Then stop the node with this key first, in a request of its own.
+- A node can pass its floor on to nodes that it adds. Then nobody can lower its floor below theirs. If you do not trust it any more,
+  stop it.
 - Whoever submits requests of others pays for the gas, and up to 513,000 gas more for every new key in `signed.authorities`.
   `Vault.refusal` does not warn about this. Look at the list before you submit.
 - A key signs requests for the domain `leash`. Do not let it sign 32 bytes for this domain that somebody else has chosen: they

@@ -1,6 +1,7 @@
 import { decodeFunctionResult, encodeFunctionData, type Address, type Hex, type PublicClient } from 'viem'
 import { leashAbi } from './abi.ts'
-import { stopHashOf } from './keys.ts'
+import { rootStopHashOf, stopHashOf } from './keys.ts'
+import type { VaultId } from './request.ts'
 
 /** A node of the tree, with the names of lean/Leash/Spec.lean. */
 export type TreeNode = {
@@ -23,6 +24,7 @@ export type TreeNode = {
 
 /** The money and all nodes of a vault, read at one block. */
 export type Tree = {
+  vault: VaultId
   now: number
   epoch: number
   /** `free` is not reserved. `total` is the money of `epoch`: the free money and what was spent or reserved in it. */
@@ -33,7 +35,7 @@ export type Tree = {
 
 const NODES_PER_CALL = 100
 
-export async function readTree(client: PublicClient, address: Address): Promise<Tree> {
+export async function readTree(client: PublicClient, { chainId, factory, address }: VaultId): Promise<Tree> {
   const block = await client.getBlock()
   const at = { address, abi: leashAbi, blockNumber: block.number } as const
   const [funds, reserved, size, period] = await Promise.all([
@@ -54,6 +56,7 @@ export async function readTree(client: PublicClient, address: Address): Promise<
   )
   const now = Number(block.timestamp)
   return {
+    vault: { chainId, factory, address },
     now,
     epoch: Math.floor(now / Number(period)),
     funds,
@@ -81,7 +84,7 @@ export const isActive = (tree: Tree, id: number): boolean => pathOf(tree, id).ev
 /** Whether this secret stops the node. Try it when you store the secret, and not only when you need it. */
 export function isStopSecret(tree: Tree, id: number, secret: Hex): boolean {
   const { parent, stopHash } = tree.nodes[id]!
-  return stopHashOf(parent, secret) === stopHash
+  return stopHash === (id === 0 ? rootStopHashOf(secret) : stopHashOf(tree.vault, parent, secret))
 }
 
 /** The most a node can spend now. Same formula as `available` in the vault, proved exact in Lean (`pay_iff`). */
@@ -96,11 +99,26 @@ export function available(tree: Tree, id: number): bigint {
 }
 
 /**
- * The most that could go in one epoch if every classical signature could be forged: the caps of the topmost
- * classical nodes (`quantum_containment`). Zero for a tree with post-quantum keys only.
+ * The most that somebody can spend or reserve in one epoch who has the keys of these nodes, with the limits as they are now. The caps may
+ * add up to much more, but no node can lose more than its own cap, and what is guaranteed to other nodes stays there, unless they are
+ * stopped. This is the formula of lean/Leash/Risk.lean. It does not look at how much money there is, and whom a node may pay. With the key
+ * of node 0, all free money can be withdrawn at once.
  */
-export function quantumExposure(tree: Tree): bigint {
-  return tree.nodes
-    .filter((n) => n.classical && isActive(tree, n.id) && !pathOf(tree, n.parent).some((above) => above.classical))
-    .reduce((sum, n) => sum + n.cap, 0n)
+export function possibleLoss(tree: Tree, stolen: (node: TreeNode) => boolean): bigint {
+  if (stolen(tree.nodes[0]!)) return tree.funds.free
+  // What can be lost at or below a node, and what stays guaranteed there to others. A child has a larger number than its parent.
+  const lost = tree.nodes.map(() => 0n)
+  const kept = tree.nodes.map(() => 0n)
+  for (const n of tree.nodes.toReversed()) {
+    if (!isActive(tree, n.id)) lost[n.id] = 0n
+    else if (stolen(n)) [lost[n.id], kept[n.id]] = [n.cap, 0n]
+    else lost[n.id] = min(lost[n.id]!, n.cap - kept[n.id]!)
+    if (n.id === 0) break
+    lost[n.parent]! += lost[n.id]!
+    if (!n.stopped) kept[n.parent]! += max(n.floor - lost[n.id]!, kept[n.id]!)
+  }
+  return lost[0]!
 }
+
+/** The same if every classical signature can be forged. Zero for a tree with post-quantum keys only. */
+export const quantumExposure = (tree: Tree): bigint => possibleLoss(tree, (n) => n.classical)

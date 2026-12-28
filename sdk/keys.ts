@@ -23,12 +23,14 @@ import {
   hexToBytes,
   keccak256,
   numberToHex,
+  pad,
   stringToHex,
   zeroHash,
   type Address,
   type Hex,
 } from 'viem'
 import { signerGroupCode } from './abi.ts'
+import type { VaultId } from './request.ts'
 
 // The library is WebAssembly and has to be loaded once. Whoever imports the SDK can use it at once.
 await load()
@@ -252,14 +254,17 @@ export const newSecret = (): Hex => bytesToHex(crypto.getRandomValues(new Uint8A
  * What goes on chain instead of a secret: its hash, together with what the secret is for. So nobody can copy a hash and get
  * somebody to show the secret for something else.
  */
-const hashFor = (purpose: string, place: number, secret: Hex): Hex =>
-  keccak256(concat([stringToHex(purpose, { size: 32 }), numberToHex(place, { size: 32 }), secret]))
+const hashFor = (purpose: string, secret: Hex, ...place: Hex[]): Hex =>
+  keccak256(concat([stringToHex(purpose, { size: 32 }), ...place, secret]))
 
+/** For the secret that stops node 0, and so all payments. */
+export const rootStopHashOf = (secret: Hex): Hex => hashFor('stop', secret)
 /**
- * For the secret that stops a node. `parent` is the number of the node above it, and 0 for node 0. With a wrong number, the secret
- * will not work: `isStopSecret` tells whether it does.
+ * For the secret that stops another node. `parent` is the number of the node above it. With another vault or a wrong number, the
+ * secret will not work: `isStopSecret` tells whether it does. The id of the chain is the one it had when the vault was made.
  */
-export const stopHashOf = (parent: number, secret: Hex): Hex => hashFor('stop', parent, secret)
-export const emergencyHashOf = (secret: Hex): Hex => hashFor('emergency', 0, secret)
+export const stopHashOf = ({ chainId, address }: Pick<VaultId, 'chainId' | 'address'>, parent: number, secret: Hex): Hex =>
+  hashFor('stop', secret, numberToHex(chainId, { size: 32 }), pad(address), numberToHex(parent, { size: 32 }))
+export const emergencyHashOf = (secret: Hex): Hex => hashFor('emergency', secret)
 /** For the secret of a one-time payment. */
-export const paymentHashOf = (secret: Hex): Hex => hashFor('payment', 0, secret)
+export const paymentHashOf = (secret: Hex): Hex => hashFor('payment', secret)

@@ -35,7 +35,7 @@ def epoch (w : State) : Nat := w.tree.epochAt w.time
 
 def ownAfter (w : State) (e : Nat) : Op → Nat → Nat → Nat
   | .pay v _ a => addAt w.own v e a
-  | .reserve v _ a _ => addAt w.own v e a
+  | .reserve v _ a _ _ => addAt w.own v e a
   | .release i _ => subAt w.own (w.tree.reservation i).node (w.tree.reservation i).epoch (w.tree.reservation i).left
   | _ => w.own
 

@@ -86,7 +86,7 @@ theorem below_stopped_step {w w' : State} (hw : Reachable w) {now v : Nat} {op :
       have h1 := (spend_rest hs).1
       have hy' : y < t.size := hy
       omega
-    | reserve x m a expiry =>
+    | reserve x m a expiry one =>
       obtain ⟨t1, h1, ht⟩ := step_reserve_some hs
       have h2 := (spend_rest h1).1
       have hy' : y < t.size := hy
@@ -107,7 +107,7 @@ theorem below_stopped_step {w w' : State} (hw : Reachable w) {now v : Nat} {op :
   show w.ownAfter (w.tree.epochAt now) op y e ≤ w.own y e
   cases op with
   | pay x m a => exact spendcase hs
-  | reserve x m a expiry => obtain ⟨t1, h1, _⟩ := step_reserve_some hs; exact spendcase h1
+  | reserve x m a expiry one => obtain ⟨t1, h1, _⟩ := step_reserve_some hs; exact spendcase h1
   | release i ok => exact subAt_le _ _ _ _ _ _
   | deposit _ | withdraw _ | addNode _ _ _ _ _ _ | setLimits _ _ _ _ _ | setAuthority _ _ _ | restrictPayees _ _ _
   | allowPayee _ _ _ _ | stopNode _ _ | stopWithSecret _ | claim _ _ => exact Nat.le_refl _

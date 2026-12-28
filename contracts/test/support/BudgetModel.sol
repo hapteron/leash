@@ -343,9 +343,11 @@ abstract contract BudgetModel is LeashTest {
 
     function _doWithdraw() internal {
         uint256 a = _oneIn(8) ? _around(free, type(uint112).max) : _upTo(free / 8);
-        (bool done, bytes memory why) = _act(_auth(0), abi.encodeCall(Leash.withdraw, (address(0xCAFE), uint112(a))));
-        _same("withdraw", done, a <= free, why);
-        if (done) free -= a;
+        bool all = a == type(uint112).max || _oneIn(30); // the largest number means everything
+        (bool done, bytes memory why) =
+            _act(_auth(0), abi.encodeCall(Leash.withdraw, (address(0xCAFE), all ? type(uint112).max : uint112(a))));
+        _same("withdraw", done, all || a <= free, why);
+        if (done) free = all ? 0 : free - a;
     }
 
     function _doEmergency() internal {
@@ -653,5 +655,27 @@ abstract contract BudgetModel is LeashTest {
         else if (_oneIn(3)) _doEmergency();
         _peaks();
         _check("after the step");
+    }
+
+    /// @dev Whatever happened before, the owner can bring it to an end: all reservations come back, every node can be stopped, and all
+    /// the money can be withdrawn.
+    function _end() internal {
+        vm.warp(block.timestamp + term + 1);
+        for (uint256 i; i < res.length; ++i) {
+            if (vault.reservation(res[i].id).left != 0) vault.release(res[i].id);
+        }
+        assertEq(vault.reserved(), 0);
+        for (uint256 v = 1; v < n; ++v) {
+            vm.prank(_auth(0));
+            vault.stopNode(0, uint32(v));
+            assertEq(vault.available(v), 0);
+        }
+        for (uint256 v; v < n; ++v) {
+            assertEq(vault.node(v).limits.childFloors, 0);
+        }
+        vault.recordDeposit();
+        vm.prank(_auth(0));
+        vault.withdraw(address(0xCAFE), type(uint112).max);
+        assertEq(usd.balanceOf(address(vault)), 0);
     }
 }

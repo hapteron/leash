@@ -19,7 +19,7 @@ def Op.signer : Op → Option Nat
   | .allowPayee s _ _ _ => some s
   | .stopNode s _ => some s
   | .pay v _ _ => some v
-  | .reserve v _ _ _ => some v
+  | .reserve v _ _ _ _ => some v
   | .deposit _ | .stopWithSecret _ | .claim _ _ | .release _ _ => none
 
 theorem spend_config {t t' : Tree} {now v payee a : Nat} (h : t.spend now v payee a = some t') (u : Nat) :
@@ -193,12 +193,12 @@ theorem step_stopWithSecret_some {t t' : Tree} {now v : Nat} (h : t.step now (.s
   · rename_i hc; cases h; exact ⟨hc, rfl⟩
   · cases h
 
-theorem step_reserve_some {t t' : Tree} {now v payee a expiry : Nat}
-    (h : t.step now (.reserve v payee a expiry) = some t') : ∃ t1, t.spend now v payee a = some t1 ∧
+theorem step_reserve_some {t t' : Tree} {now v payee a expiry : Nat} {one : Bool}
+    (h : t.step now (.reserve v payee a expiry one) = some t') : ∃ t1, t.spend now v payee a = some t1 ∧
       t' = { t1 with
         reservationCount := t.reservationCount + 1
         reservation := upd t.reservation t.reservationCount
-          { node := v, payee := payee, epoch := t.epochAt now, left := a, expiry := expiry } } := by
+          { node := v, payee := payee, epoch := t.epochAt now, left := a, expiry := expiry, oneTime := one } } := by
   simp only [Tree.step] at h
   split at h
   · split at h
@@ -207,15 +207,16 @@ theorem step_reserve_some {t t' : Tree} {now v payee a expiry : Nat}
   · cases h
 
 /-- **No reservation lasts longer than the longest time that is allowed.** Afterwards anyone can release it. -/
-theorem reserve_term {t t' : Tree} {now v payee a expiry : Nat}
-    (h : t.step now (.reserve v payee a expiry) = some t') : expiry ≤ now + t.maxTerm := by
+theorem reserve_term {t t' : Tree} {now v payee a expiry : Nat} {one : Bool}
+    (h : t.step now (.reserve v payee a expiry one) = some t') : expiry ≤ now + t.maxTerm := by
   simp only [Tree.step] at h
   split at h
   · assumption
   · cases h
 
 theorem step_claim_some {t t' : Tree} {now i q : Nat} (h : t.step now (.claim i q) = some t') :
-    (i < t.reservationCount ∧ 0 < q ∧ q ≤ (t.reservation i).left) ∧
+    (i < t.reservationCount ∧ 0 < q ∧ q ≤ (t.reservation i).left
+        ∧ ((t.reservation i).oneTime = true → q = (t.reservation i).left ∧ now < (t.reservation i).expiry)) ∧
       t' = { t with reservation := upd t.reservation i { t.reservation i with left := (t.reservation i).left - q } } := by
   simp only [Tree.step] at h
   split at h
@@ -315,7 +316,7 @@ theorem step_links {t t' : Tree} {now : Nat} {op : Op} (h : t.step now op = some
   | stopNode s v => obtain ⟨_, ht⟩ := step_stopNode_some h; subst ht; exact stopcase v
   | stopWithSecret v => obtain ⟨_, ht⟩ := step_stopWithSecret_some h; subst ht; exact stopcase v
   | pay v m a => exact same _ (spend_config h u)
-  | reserve v m a expiry =>
+  | reserve v m a expiry one =>
     obtain ⟨t1, h1, ht⟩ := step_reserve_some h
     subst ht; exact same _ (spend_config h1 u)
   | claim i q => obtain ⟨_, ht⟩ := step_claim_some h; subst ht; exact same _ rfl
@@ -387,7 +388,7 @@ theorem step_limits {t t' : Tree} {now : Nat} {op : Op} (h : t.step now op = som
   | pay v m a =>
     have h1 := same _ (spend_config h u)
     exact Or.inl ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2.1, h1.2.2.2.2, by rw [(spend_rest h).2.1]⟩
-  | reserve v m a expiry =>
+  | reserve v m a expiry one =>
     obtain ⟨t1, h2, ht⟩ := step_reserve_some h
     subst ht
     have h1 := same _ (spend_config h2 u)

@@ -177,7 +177,7 @@ export class Buyer {
   }
 }
 
-/** What a seller requires of a stream. Nothing else in a reservation can cause it a loss. */
+/** What a seller requires of a stream. Nothing else in a reservation can cause it a loss, except that a claim costs gas. */
 export type SellerRequirements = {
   /** Whose vaults are accepted. Anybody can deploy a contract that only looks like a vault. */
   factory: Address
@@ -185,6 +185,11 @@ export type SellerRequirements = {
   payee: Address
   /** The least for one unit. */
   price: bigint
+  /**
+   * The longest chains that are accepted: 1,024 links if nothing else is said. For every link, a claim costs about 100 gas, and a
+   * check of a payment one hash. With the longest possible chains, a claim costs more than 6 million gas.
+   */
+  maxChainLength?: number
   /**
    * How many seconds before the stream expires to stop: 4 hours if nothing else is said. It is the time left to claim, and after
    * it the money can go back to the buyer. With only minutes, somebody who fills the blocks until then could prevent the claim.
@@ -231,10 +236,11 @@ export class Seller {
     const place = placeFor(vault)
     const answer = new Answer(place, invitation)
     const [{ reservation, stream }, token, now] = await Promise.all([this.#load(vault, id), vault.token(), vault.now()])
-    const { payee, price, seconds = 4 * 3600 } = this.#requirements
+    const { payee, price, maxChainLength = 1024, seconds = 4 * 3600 } = this.#requirements
     if (token.toLowerCase() !== this.#requirements.token.toLowerCase()) throw new Error('this stream pays with another token')
     if (reservation.payee.toLowerCase() !== payee.toLowerCase()) throw new Error('this stream pays somebody else')
     if (reservation.price < price) throw new Error('this stream pays too little for a unit')
+    if (reservation.chainLength > maxChainLength) throw new Error('the chains of this stream are too long')
     if (reservation.expiry < now + seconds) throw new Error('this stream expires too soon')
     const { authority } = await vault.node(reservation.node)
     if (!isAddressEqual(accountOf(signersOf(vault), answer.reader), authority))

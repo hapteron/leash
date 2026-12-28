@@ -4,6 +4,7 @@ pragma solidity 0.8.39;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {Leash} from "../src/Leash.sol";
+import {LeashFactory} from "../src/LeashFactory.sol";
 import {IActions} from "./support/IActions.sol";
 import {TestDollar} from "./support/TestDollar.sol";
 import {LeashTest} from "./support/LeashTest.sol";
@@ -132,6 +133,25 @@ contract VaultTest is LeashTest {
         assertEq(usd.balanceOf(SHOP), 1000e6);
     }
 
+    /// @dev An exact amount is refused as soon as an agent has paid one unit. Everything is never refused, also in a list.
+    function test_the_root_can_withdraw_everything_although_an_agent_pays_first() public {
+        bytes memory stop = abi.encodeCall(Leash.stopNode, (0, uint32(agent)));
+        bytes[] memory exact = _two(stop, abi.encodeCall(Leash.withdraw, (SHOP, 1000e6)));
+        bytes[] memory all = _two(stop, abi.encodeCall(Leash.withdraw, (SHOP, type(uint112).max)));
+        _do(agent, _pay(address(0xBAD), 1));
+        address root = _account(keys[address(vault)][0]);
+        vm.expectRevert(Leash.NotEnoughFunds.selector);
+        vm.prank(root);
+        vault.multicall(exact);
+        vm.prank(root);
+        vm.expectEmit(address(vault));
+        emit Leash.Withdrawn(SHOP, 1000e6 - 1);
+        vault.multicall(all);
+        assertEq(usd.balanceOf(SHOP), 1000e6 - 1);
+        assertEq(vault.funds().free, 0);
+        assertTrue(vault.node(agent).status.stopped);
+    }
+
     function test_other_tokens_can_be_withdrawn_but_not_the_vaults_own() public {
         TestDollar other = new TestDollar();
         other.mint(address(vault), 9);
@@ -212,8 +232,48 @@ contract VaultTest is LeashTest {
         vm.expectRevert(Leash.BadSecret.selector);
         vault.stopWithSecret(agent, bytes32(agent));
         vault.stopWithSecret(agent, "fresh");
-        _do(0, abi.encodeCall(IActions.setStopHash, (0, _stopHash(0, "fresh root"))));
+        _do(0, abi.encodeCall(IActions.setStopHash, (0, _rootStopHash("fresh root"))));
         vault.stopWithSecret(0, "fresh root");
+    }
+
+    /// @dev Neither when it is active nor later. Nodes above it can do all of this.
+    function test_a_node_cannot_change_its_own_settings() public {
+        bytes[5] memory actions = [
+            abi.encodeCall(IActions.setLimits, (uint32(agent), 60e6, 20e6, uint32(block.timestamp + 1 days))),
+            abi.encodeCall(IActions.setAuthority, (uint32(agent), _id(Key(false, 77)))),
+            abi.encodeCall(IActions.setStopHash, (uint32(agent), _stopHash(0, "own"))),
+            abi.encodeCall(IActions.restrictPayees, (uint32(agent), true)),
+            abi.encodeCall(IActions.allowPayee, (uint32(agent), SHOP, true))
+        ];
+        for (uint256 i; i < actions.length; ++i) {
+            _fails(agent, actions[i], abi.encodeWithSelector(Leash.NotAbove.selector, agent, agent));
+        }
+        vault.stopWithSecret(agent, bytes32(agent));
+        for (uint256 i; i < actions.length; ++i) {
+            _fails(agent, actions[i], abi.encodeWithSelector(Leash.NotAbove.selector, agent, agent));
+        }
+    }
+
+    function test_a_stopped_node_cannot_change_the_nodes_below() public {
+        uint256 child = _addNode(agent, agent, 10e6, 5e6);
+        bytes[7] memory actions = [
+            abi.encodeCall(IActions.setLimits, (uint32(child), 10e6, 0, uint32(block.timestamp + 1 days))),
+            abi.encodeCall(IActions.setAuthority, (uint32(child), _id(Key(false, 77)))),
+            abi.encodeCall(IActions.setStopHash, (uint32(child), _stopHash(agent, "fresh"))),
+            abi.encodeCall(IActions.restrictPayees, (uint32(child), true)),
+            abi.encodeCall(IActions.allowPayee, (uint32(child), SHOP, true)),
+            abi.encodeCall(IActions.stopNode, (uint32(child))),
+            _addNodeAction(agent, 1e6, 0, block.timestamp + 1 days, Key(false, 78), "new")
+        ];
+        uint256 snapshot = vm.snapshotState();
+        for (uint256 i; i < actions.length; ++i) {
+            assertTrue(_can(agent, actions[i]));
+            vm.revertToState(snapshot);
+        }
+        vault.stopWithSecret(agent, bytes32(agent));
+        for (uint256 i; i < actions.length; ++i) {
+            _fails(agent, actions[i], abi.encodeWithSelector(Leash.NotActive.selector, agent));
+        }
     }
 
     /// @dev Everybody can read the hashes, and an agent chooses those of the nodes that it adds. If it could copy one and somebody then
@@ -231,6 +291,28 @@ contract VaultTest is LeashTest {
             vm.expectRevert(Leash.BadSecret.selector);
             vault.stopWithSecret(child, secrets[i]);
         }
+    }
+
+    /// @dev The same with the hash of a node in another vault of the same owner, where the numbers of the nodes are the same.
+    function test_a_hash_from_another_vault_does_not_fit() public {
+        uint256 child = _addNode(agent, agent, 1e6, 0);
+        bytes32 copied = vault.node(child).stopHash;
+        vault.stopWithSecret(child, bytes32(child));
+        vault = _create(_settings());
+        assertEq(_addNode(0, 0, 50e6, 0), agent);
+        address key = _id(Key(true, 77));
+        _do(agent, abi.encodeCall(IActions.addNode, (uint32(agent), 0, 1e6, 0, uint32(block.timestamp + 1 days), key, copied)));
+        assertEq(vault.size() - 1, child);
+        vm.expectRevert(Leash.BadSecret.selector);
+        vault.stopWithSecret(child, bytes32(child));
+    }
+
+    /// @dev A secret that was stored has to work for ever, also if the chain gets another id.
+    function test_secrets_work_after_the_chain_id_changed() public {
+        vm.chainId(block.chainid + 1);
+        vault.stopWithSecret(agent, bytes32(agent));
+        vault.stopWithSecret(0, ROOT_STOP_SECRET);
+        vault.emergencyWithdraw(EMERGENCY_SECRET);
     }
 
     function test_emergency_withdrawal_without_any_working_key() public {
@@ -288,6 +370,13 @@ contract VaultTest is LeashTest {
         assertTrue(v.isTrustedForwarder(address(forwarder)));
         assertEq(v.size(), 1);
         assertEq(v.epoch(), block.timestamp / 1 days);
+    }
+
+    /// @dev The compiler warns about code that is too large, but these warnings are off because of the tests.
+    function test_the_code_is_small_enough_for_the_chain() public view {
+        assertLe(address(vault).code.length, 24_576);
+        assertLe(address(factory).code.length, 24_576);
+        assertLe(type(LeashFactory).creationCode.length, 49_152);
     }
 
     function test_invalid_settings_are_refused() public {

@@ -2,10 +2,12 @@ import {
   decodeFunctionData,
   encodeAbiParameters,
   encodeFunctionData,
+  parseEventLogs,
   stringToHex,
   type Address,
   type Hex,
   type PublicClient,
+  type TransactionReceipt,
 } from 'viem'
 import { isRefusal } from './calls.ts'
 import type { OneTimePayment, VaultId } from './request.ts'
@@ -101,14 +103,35 @@ const transferAbi = [
   },
 ] as const
 
+const authorizationAbi = [
+  {
+    type: 'function',
+    name: 'authorizationState',
+    stateMutability: 'view',
+    outputs: [{ type: 'bool' }],
+    inputs: [
+      { name: 'authorizer', type: 'address' },
+      { name: 'nonce', type: 'bytes32' },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'AuthorizationUsed',
+    inputs: [
+      { name: 'authorizer', type: 'address', indexed: true },
+      { name: 'nonce', type: 'bytes32', indexed: true },
+    ],
+  },
+] as const
+
 /** The arguments with which anyone can collect the payment at the token. */
 export const collectArgs = ({ payload: { signature, authorization: a } }: PaymentPayload) =>
   [a.from, a.to, BigInt(a.value), BigInt(a.validAfter), BigInt(a.validBefore), a.nonce, signature] as const
 
 /**
  * Whether a payment is what the shop `asked` for, and whether the token would carry it out now. Nothing is sent. `asked` has to come
- * from the shop itself, because everything in the payment comes from the buyer. Even after a yes, deliver only when the transfer
- * has succeeded.
+ * from the shop itself, because everything in the payment comes from the buyer. Even after a yes, deliver only when the money has
+ * come: see `wasCollected`.
  */
 export async function canCollect(reader: PublicClient, payment: PaymentPayload, asked: Requirement): Promise<boolean> {
   let data: Hex
@@ -120,11 +143,27 @@ export async function canCollect(reader: PublicClient, payment: PaymentPayload, 
     return false // this is no payment at all
   }
   const { args } = decodeFunctionData({ abi: transferAbi, data })
+  const { asset: address } = asked
+  const state = [args[0], args[5]] as const
   try {
-    await reader.simulateContract({ address: asked.asset, abi: transferAbi, functionName: 'transferWithAuthorization', args })
+    // Some tokens, such as USDG, do not fail if a payment is collected again. So this has to be asked.
+    if (await reader.readContract({ address, abi: authorizationAbi, functionName: 'authorizationState', args: state }))
+      return false
+    await reader.simulateContract({ address, abi: transferAbi, functionName: 'transferWithAuthorization', args })
     return true
   } catch (e) {
     if (isRefusal(e)) return false
     throw e // this is not known, for example because there is no connection
   }
+}
+
+/**
+ * Whether the transaction that called the token with `collectArgs(payment)` moved the money. It is not enough that the transaction
+ * succeeded: some tokens, such as USDG, do not fail if a payment is collected again, but then no money moves.
+ */
+export function wasCollected(receipt: TransactionReceipt, payment: PaymentPayload, asked: Requirement): boolean {
+  const { from, nonce } = payment.payload.authorization
+  return parseEventLogs({ abi: authorizationAbi, eventName: 'AuthorizationUsed', logs: receipt.logs }).some(
+    ({ address, args }) => same(address, asked.asset) && same(args.authorizer, from) && same(args.nonce, nonce),
+  )
 }

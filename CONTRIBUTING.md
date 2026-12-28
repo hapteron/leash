@@ -25,19 +25,20 @@ One test of the SDK is skipped unless `HAPTERON` and `HAPTEROND` are set to the 
 ## Comparing the Contract with the Rules
 
 The rules in `lean/` and the contract have to give the same answers. `Conformance.t.sol` gives the contract the requests in
-`contracts/test/runs`, which the rules have answered before. For each of them, the contract has to accept or refuse in the same
-way, and afterwards every node, every reservation, the money and what every node can still spend have to be the same. These
-commands make the files in the repository. Other seeds make other requests.
+`contracts/test/runs.txt`, which the rules have answered before. For each of them, the contract has to accept or refuse in the same
+way, and afterwards every node, every reservation, the money and what every node can still spend have to be the same. The first
+command makes the file in the repository. Other seeds make other requests. This one was chosen because its requests noticed all 146
+mistakes that were put into copies of the rules, one at a time.
 
 ```sh
 cd lean
-lake exe runs 7 48 64 > ../contracts/test/runs/streams.txt              # seed, number of vaults, requests for each
-lake exe runs 8 24 64 one-time > ../contracts/test/runs/one-time.txt
+lake exe runs 46 60 100 > ../contracts/test/runs.txt      # seed, number of vaults, requests for each
 cd ../contracts && forge test --match-contract Conformance -vv
 ```
 
 `Model.t.sol` compares the contract with a second model of the budgets, which was written without looking at the contract and
-recomputes everything from the beginning after every step.
+recomputes everything from the beginning after every step. At the end of every run, all reservations are released, all nodes stopped
+and all the money withdrawn.
 
 ## Before You Send a Change
 

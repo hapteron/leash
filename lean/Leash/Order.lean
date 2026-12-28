@@ -304,9 +304,8 @@ def Tree.payAll (now : Nat) : List (Nat × Nat × Nat) → Tree → Option Tree
   | [], t => some t
   | (v, m, a) :: rest, t => (t.spend now v m a).bind (Tree.payAll now rest)
 
-/-- **Order does not matter.** For payments at one moment, acceptance of the whole set and the state it
-leaves are the same in every order. Whoever decides the order of transactions can neither prevent a
-payment that fits nor make one possible that does not. -/
+/-- **Order does not matter.** If payments made at one moment all fit in one order, they all fit in every order, and leave the same state.
+If they do not all fit, the order decides which of them are paid. -/
 theorem order_does_not_matter {t : Tree} (ho : Ordered t.node t.size) (now : Nat)
     {xs ys : List (Nat × Nat × Nat)} (h : xs.Perm ys) : Tree.payAll now xs t = Tree.payAll now ys t := by
   induction h generalizing t with

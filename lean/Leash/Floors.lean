@@ -139,232 +139,217 @@ theorem floor_pays {w : State} (hw : Reachable w) {now v payee a : Nat} (ht : w.
       (hi.shape.order v (by omega) hv) (hi.shape.floorLe v hv)
     omega
 
-/-! ### Unrelated nodes cannot change it -/
+/-! ### Others cannot use it up -/
 
-/-- Requests that have nothing to do with `v`: not signed by `v`, by a node above it or by a node below it, and
-not made with the stop secret of `v` or of a node above it. Other children of the same parent with stolen keys are
-included here. -/
-def Unrelated (f : Nat → Node) (v : Nat) (op : Op) : Prop :=
-  (∀ s, op.signer = some s → under f s v = false ∧ under f v s = false) ∧
-  (∀ x, op = .stopWithSecret x → under f x v = false)
+/-- Requests that leave the floor of `v` alone, whoever makes them: everything but a withdrawal, changes to `v` or to a node above it,
+and what spends the floor or hands it on, at `v` or below it. So payments of the nodes above `v` are included, and whatever other
+children of the same parent do with stolen keys. -/
+def LeavesFloor (f : Nat → Node) (v : Nat) : Op → Prop
+  | .withdraw _ => False
+  | .pay s _ _ | .reserve s _ _ _ _ => under f v s = false
+  | .addNode _ p _ _ _ _ => under f v p = false
+  | .setLimits _ x _ _ _ => under f x v = false ∧ under f v x = false
+  | .restrictPayees _ x _ | .allowPayee _ x _ _ | .stopNode _ x | .stopWithSecret x => under f x v = false
+  | .setAuthority _ _ _ | .deposit _ | .claim _ _ | .release _ _ => True
 
-theorem step_stopped_only {t t' : Tree} {now : Nat} {op : Op} (h : t.step now op = some t') {u : Nat}
-    (hu : u < t.size) : (t'.node u).stopped = (t.node u).stopped
-      ∨ (∃ s, op = .stopNode s u ∧ under t.node s u = true) ∨ op = .stopWithSecret u := by
+/-- Such a request changes no limit and no payee on the path of `v`. -/
+theorem leavesFloor_path {t t' : Tree} {now v : Nat} {op : Op} (h : t.step now op = some t') (ho : Ordered t.node t.size)
+    (hv : v < t.size) (hf : LeavesFloor t.node v op) {u : Nat} (hu : under t.node u v = true) :
+    (t'.node u).floor = (t.node u).floor ∧ (t'.node u).expiry = (t.node u).expiry ∧ (t'.node u).stopped = (t.node u).stopped
+      ∧ (t'.node u).restricted = (t.node u).restricted ∧ t'.allowed u = t.allowed u := by
+  have hun : u < t.size := Nat.lt_of_le_of_lt (under_le hu) hv
+  have hne : ∀ {x}, under t.node x v = false → u ≠ x := by
+    intro x hx hh; subst hh; rw [hu] at hx; cases hx
   cases op with
-  | deposit a => simp only [Tree.step] at h; cases h; exact Or.inl rfl
-  | withdraw a => simp only [Tree.step] at h; split at h <;> cases h; exact Or.inl rfl
-  | addNode s p c f x cl => exact Or.inl (addNode_old h (by omega)).2.2.2.2.1
-  | setLimits s v c f x => exact Or.inl (setLimits_old h u).2.1
-  | setAuthority s v cl =>
+  | deposit a => simp only [Tree.step] at h; cases h; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | withdraw a => exact hf.elim
+  | addNode s p c fl x cl =>
+    have h1 := addNode_old h (show u ≠ t.size by omega)
+    obtain ⟨_, g, _, ht⟩ := addNode_some h
+    refine ⟨h1.2.2.1, h1.2.2.2.1, h1.2.2.2.2.1, h1.2.2.2.2.2.1, ?_⟩
+    subst ht; exact upd_other _ _ (by omega)
+  | setLimits s x c fl y =>
+    have h1 := setLimits_old h u
+    have h2 := h1.2.2.2.2.2 (hne hf.1)
+    refine ⟨h2.2.1, h2.2.2, h1.2.1, h1.2.2.1, ?_⟩
+    have h0 : x ≠ 0 := by
+      intro hh; subst hh; have := hf.1; rw [root_above ho hv] at this; cases this
+    obtain ⟨_, g, r, _, _, ht⟩ := setLimits_some h0 h
+    subst ht; rfl
+  | setAuthority s x cl =>
     obtain ⟨_, _, _, _, ht⟩ := (step_flag_some h).1 _ _ _ rfl
-    subst ht; left; simp only
-    by_cases huv : u = v
-    · subst huv; rw [upd_same]
-    · rw [upd_other _ _ huv]
-  | restrictPayees s v on =>
+    subst ht
+    by_cases hux : u = x
+    · subst hux; simp
+    · simp [upd_other _ _ hux]
+  | restrictPayees s x on =>
     obtain ⟨_, _, _, ht⟩ := (step_flag_some h).2.1 _ _ _ rfl
-    subst ht; left; simp only
-    by_cases huv : u = v
-    · subst huv; rw [upd_same]
-    · rw [upd_other _ _ huv]
-  | allowPayee s v m ok => obtain ⟨_, _, _, ht⟩ := (step_flag_some h).2.2 _ _ _ _ rfl; subst ht; exact Or.inl rfl
-  | stopNode s v =>
-    obtain ⟨hc, ht⟩ := step_stopNode_some h
-    by_cases huv : u = v
-    · subst huv; exact Or.inr (Or.inl ⟨s, rfl, hc.2.1⟩)
-    · subst ht; exact Or.inl (doStop_stopped_other _ _ huv)
-  | stopWithSecret v =>
+    subst ht; simp [upd_other _ _ (hne hf)]
+  | allowPayee s x m ok =>
+    obtain ⟨_, _, _, ht⟩ := (step_flag_some h).2.2 _ _ _ _ rfl
+    subst ht; exact ⟨rfl, rfl, rfl, rfl, upd_other _ _ (hne hf)⟩
+  | stopNode s x =>
+    obtain ⟨_, ht⟩ := step_stopNode_some h
+    subst ht
+    have h1 := doStop_rest t (t.epochAt now) x u
+    exact ⟨doStop_floor _ _ _ _, h1.1, doStop_stopped_other _ _ (hne hf), h1.2.1, rfl⟩
+  | stopWithSecret x =>
     obtain ⟨_, ht⟩ := step_stopWithSecret_some h
-    by_cases huv : u = v
-    · subst huv; exact Or.inr (Or.inr rfl)
-    · subst ht; exact Or.inl (doStop_stopped_other _ _ huv)
-  | pay v m a => exact Or.inl (config_stopped (spend_config h u))
-  | reserve v m a expiry =>
-    obtain ⟨t1, h1, ht⟩ := step_reserve_some h; subst ht; exact Or.inl (config_stopped (spend_config h1 u))
-  | claim i q => obtain ⟨_, ht⟩ := step_claim_some h; subst ht; exact Or.inl rfl
-  | release i ok => exact Or.inl (config_stopped (release_config h u))
+    subst ht
+    have h1 := doStop_rest t (t.epochAt now) x u
+    exact ⟨doStop_floor _ _ _ _, h1.1, doStop_stopped_other _ _ (hne hf), h1.2.1, rfl⟩
+  | pay s m a =>
+    have h1 := spend_config h u
+    exact ⟨config_floor h1, config_expiry h1, config_stopped h1, config_restricted h1, by rw [(spend_rest h).2.1]⟩
+  | reserve s m a expiry one =>
+    obtain ⟨t1, h2, ht⟩ := step_reserve_some h
+    subst ht
+    have h1 := spend_config h2 u
+    exact ⟨config_floor h1, config_expiry h1, config_stopped h1, config_restricted h1, by
+      show t1.allowed u = t.allowed u; rw [(spend_rest h2).2.1]⟩
+  | claim i q => obtain ⟨_, ht⟩ := step_claim_some h; subst ht; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | release i ok =>
+    have h1 := release_config h u
+    obtain ⟨_, ht⟩ := step_release_some h
+    refine ⟨config_floor h1, config_expiry h1, config_stopped h1, config_restricted h1, ?_⟩
+    subst ht; rfl
 
-/-- An unrelated request changes no limit and no payee on `v`'s path, does not raise `v`'s counter, and cannot use up
-the money for the child floors. -/
-theorem unrelated_step {t t' : Tree} {now v : Nat} {op : Op} (h : t.step now op = some t')
-    (ho : Ordered t.node t.size) (hv : v < t.size) (hf : Unrelated t.node v op) :
-    (∀ u, under t.node u v = true → (t'.node u).floor = (t.node u).floor
-      ∧ (t'.node u).expiry = (t.node u).expiry ∧ (t'.node u).stopped = (t.node u).stopped
-      ∧ (t'.node u).restricted = (t.node u).restricted ∧ t'.allowed u = t.allowed u) ∧
+/-- It does not raise the counter of `v` either, and cannot use up the money for the child floors. -/
+theorem leavesFloor_step {t t' : Tree} {now v : Nat} {op : Op} (h : t.step now op = some t')
+    (ho : Ordered t.node t.size) (hv : v < t.size) (hf : LeavesFloor t.node v op) :
     use t'.node (t.epochAt now) v ≤ use t.node (t.epochAt now) v ∧
     (use t.node (t.epochAt now) 0 ≤ t.fundsAt (t.epochAt now) →
       use t'.node (t.epochAt now) 0 ≤ t'.fundsAt (t.epochAt now)) := by
   have hroot := root_above ho hv
-  have offline : ∀ {s x}, op.signer = some s → under t.node s x = true → under t.node v x = false := by
-    intro s x hs hsx
-    cases hvx : under t.node v x with
-    | false => rfl
-    | true =>
-      have := hf.1 s hs
-      rcases under_linear hsx hvx with h1 | h1
-      · rw [this.1] at h1; cases h1
-      · rw [this.2] at h1; cases h1
-  have notroot : ∀ {s}, op.signer = some s → s ≠ 0 := by
-    intro s hs h0; subst h0
-    rw [(hf.1 0 hs).1] at hroot; cases hroot
-  refine ⟨?_, ?_⟩
-  · intro u hu
-    have hun : u < t.size := Nat.lt_of_le_of_lt (under_le hu) hv
-    have h1 : ∀ s, op.signer = some s → under t.node s u = true → False := by
-      intro s hs hsu
-      have := (hf.1 s hs).1
-      rw [under_trans hsu hu] at this; cases this
-    have hstop : (t'.node u).stopped = (t.node u).stopped := by
-      rcases step_stopped_only h hun with h2 | ⟨s, h2, h3⟩ | h2
-      · exact h2
-      · subst h2; exact (h1 s rfl h3).elim
-      · have := hf.2 u h2; rw [hu] at this; cases this
-    rcases step_limits h hun with h2 | ⟨s, hs, hr, _⟩
-    · exact ⟨h2.2.1, h2.2.2.1, hstop, h2.2.2.2.1, h2.2.2.2.2.2⟩
-    · simp only [Tree.mayChange, Bool.and_eq_true] at hr
-      exact (h1 s hs hr.1).elim
-  · cases op with
-    | deposit a =>
-      simp only [Tree.step] at h; cases h
-      refine ⟨Nat.le_refl _, fun hh => ?_⟩
-      simp only [Tree.fundsAt, ite_true] at hh ⊢; omega
-    | withdraw a => exact absurd rfl (notroot rfl)
-    | addNode s p c fl x cl =>
-      obtain ⟨hc, g, hg, ht⟩ := addNode_some h
-      subst ht
-      have hsz : t.size ≠ 0 := by omega
-      have hund : under (upd t.node t.size (t.newNode (t.epochAt now) p c fl x cl)) v p = false := by
-        rw [under_congr (f := t.node) (fun d hd => by rw [upd_other _ _ (by omega)])]
-        exact offline rfl hc.2.1
-      refine ⟨?_, fun hh => ?_⟩
-      · show use (replaceChildFloor _ g p 0 fl) _ v ≤ _
-        rw [use_replaceChildFloor, use_congr ((charge_walked hg).other v hund), use_congr (upd_other _ _ (by omega))]
-        exact Nat.le_refl _
-      · show use (replaceChildFloor _ g p 0 fl) _ 0 ≤ t.fundsAt _
-        rw [use_replaceChildFloor]
-        have := (charge_bounds hg 0).2.2 rfl
-        rw [use_congr (upd_other (i := t.size) (j := 0) _ _ (by omega))] at this
-        omega
-    | setLimits s x c fl y =>
-      by_cases h0 : x = 0
-      · subst h0
-        have hr := (setLimits_root_some h).1
-        simp only [Tree.mayChange, Bool.and_eq_true, under_zero, beq_iff_eq] at hr
-        exact absurd hr.1 (notroot rfl)
-      · obtain ⟨hc, g, r, hg, hr, ht⟩ := setLimits_some h0 h
-        have hsx : under t.node s x = true := by
-          have := hc.2.1; simp only [Tree.mayChange, Bool.and_eq_true] at this; exact this.1
-        have hvx := offline (s := s) rfl hsx
-        have hne : v ≠ x := by intro hh; subst hh; rw [under_refl] at hvx; cases hvx
-        have hp := ho x (by omega) hc.1
-        have hvp : under t.node v (t.node x).parent = false := by
-          cases hh : under t.node v (t.node x).parent with
-          | false => rfl
-          | true => rw [under_parent h0 hp hh] at hvx; cases hvx
-        have f1par : ∀ d, (upd t.node x { t.node x with cap := c, floor := fl, expiry := y } d).parent
-            = (t.node d).parent := fun d => by
-          by_cases hd : d = x
-          · subst hd; rw [upd_same]
-          · rw [upd_other _ _ hd]
-        have hu1 : under (upd t.node x { t.node x with cap := c, floor := fl, expiry := y }) v
-            (t.node x).parent = false := by rw [under_congr (fun d _ => f1par d)]; exact hvp
-        have hu2 : under g v (t.node x).parent = false := by rw [(charge_walked hg).under]; exact hu1
-        subst ht
-        refine ⟨?_, fun hh => ?_⟩
-        · show use (replaceChildFloor _ r _ _ _) _ v ≤ _
-          rw [use_replaceChildFloor, ← hr, use_congr ((refund_walked _ _ _ _).other v hu2),
-            use_congr ((charge_walked hg).other v hu1), use_congr (upd_other _ _ hne)]
-          exact Nat.le_refl _
-        · show use (replaceChildFloor _ r _ _ _) _ 0 ≤ t.fundsAt _
-          rw [use_replaceChildFloor, ← hr]
-          have e1 := refund_le (t.epochAt now) g (t.node x).parent
-            (max (t.node x).floor (use t.node (t.epochAt now) x) - max fl (use t.node (t.epochAt now) x)) 0
-          have e2 := (charge_bounds hg 0).2.2 rfl
-          rw [use_congr (upd_other (i := x) (j := 0) _ _ (fun hh => h0 hh.symm))] at e2
-          omega
-    | setAuthority s x cl =>
-      obtain ⟨_, hr, _, _, ht⟩ := (step_flag_some h).1 _ _ _ rfl
-      subst ht
-      simp only [Tree.mayChange, Bool.and_eq_true] at hr
-      have hvx := offline (s := s) rfl hr.1
-      have hne : v ≠ x := by intro hh; subst hh; rw [under_refl] at hvx; cases hvx
-      have h0 : 0 ≠ x := by
-        intro hh; subst hh
-        have := hr.1; simp only [under_zero, beq_iff_eq] at this; exact notroot rfl this
-      refine ⟨Nat.le_of_eq (use_congr (upd_other _ _ hne)), fun hh => ?_⟩
-      show use (upd t.node x _) _ 0 ≤ t.fundsAt _
-      rw [use_congr (upd_other _ _ h0)]; exact hh
-    | restrictPayees s x on =>
-      obtain ⟨_, hr, _, ht⟩ := (step_flag_some h).2.1 _ _ _ rfl
-      subst ht
-      simp only [Tree.mayChange, Bool.and_eq_true] at hr
-      have hvx := offline (s := s) rfl hr.1
-      have hne : v ≠ x := by intro hh; subst hh; rw [under_refl] at hvx; cases hvx
-      have h0 : 0 ≠ x := by
-        intro hh; subst hh
-        have := hr.1; simp only [under_zero, beq_iff_eq] at this; exact notroot rfl this
-      refine ⟨Nat.le_of_eq (use_congr (upd_other _ _ hne)), fun hh => ?_⟩
-      show use (upd t.node x _) _ 0 ≤ t.fundsAt _
-      rw [use_congr (upd_other _ _ h0)]; exact hh
-    | allowPayee s x m ok =>
-      obtain ⟨_, _, _, ht⟩ := (step_flag_some h).2.2 _ _ _ _ rfl
-      subst ht; exact ⟨Nat.le_refl _, fun hh => hh⟩
-    | stopNode s x =>
-      obtain ⟨_, ht⟩ := step_stopNode_some h
-      subst ht
-      refine ⟨Nat.le_of_eq (use_doStop _ _ _ _), fun hh => ?_⟩
-      rw [use_doStop]; exact hh
-    | stopWithSecret x =>
-      obtain ⟨_, ht⟩ := step_stopWithSecret_some h
-      subst ht
-      refine ⟨Nat.le_of_eq (use_doStop _ _ _ _), fun hh => ?_⟩
-      rw [use_doStop]; exact hh
-    | pay s m a =>
-      obtain ⟨_, g, hg, ht⟩ := spend_some h
-      have hvs := (hf.1 s rfl).2
-      subst ht
-      refine ⟨Nat.le_of_eq (use_congr ((charge_walked hg).other v hvs)), fun hh => ?_⟩
+  have hne : ∀ {x}, under t.node x v = false → v ≠ x ∧ 0 ≠ x := by
+    intro x hx
+    refine ⟨fun hh => ?_, fun hh => ?_⟩ <;> subst hh
+    · rw [under_refl] at hx; cases hx
+    · rw [hroot] at hx; cases hx
+  cases op with
+  | deposit a =>
+    simp only [Tree.step] at h; cases h
+    refine ⟨Nat.le_refl _, fun hh => ?_⟩
+    simp only [Tree.fundsAt, ite_true] at hh ⊢; omega
+  | withdraw a => exact hf.elim
+  | addNode s p c fl x cl =>
+    obtain ⟨hc, g, hg, ht⟩ := addNode_some h
+    subst ht
+    have hsz : t.size ≠ 0 := by omega
+    have hund : under (upd t.node t.size (t.newNode (t.epochAt now) p c fl x cl)) v p = false := by
+      rw [under_congr (f := t.node) (fun d hd => by rw [upd_other _ _ (by omega)])]
+      exact hf
+    refine ⟨?_, fun hh => ?_⟩
+    · show use (replaceChildFloor _ g p 0 fl) _ v ≤ _
+      rw [use_replaceChildFloor, use_congr ((charge_walked hg).other v hund), use_congr (upd_other _ _ (by omega))]
+      exact Nat.le_refl _
+    · show use (replaceChildFloor _ g p 0 fl) _ 0 ≤ t.fundsAt _
+      rw [use_replaceChildFloor]
       have := (charge_bounds hg 0).2.2 rfl
-      show use g _ 0 ≤ Tree.fundsAt _ _
-      rw [fundsAt_now]; omega
-    | reserve s m a expiry =>
-      obtain ⟨t1, h1, ht⟩ := step_reserve_some h
-      obtain ⟨_, g, hg, ht1⟩ := spend_some h1
-      have hvs := (hf.1 s rfl).2
-      subst ht; subst ht1
-      refine ⟨Nat.le_of_eq (use_congr ((charge_walked hg).other v hvs)), fun hh => ?_⟩
-      have := (charge_bounds hg 0).2.2 rfl
-      show use g _ 0 ≤ (if t.epochAt now = t.epochAt now then t.fundsAt (t.epochAt now) else _)
-      simp only [ite_true]; omega
-    | claim i q =>
-      obtain ⟨_, ht⟩ := step_claim_some h
-      subst ht; exact ⟨Nat.le_refl _, fun hh => hh⟩
-    | release i ok =>
-      obtain ⟨_, ht⟩ := step_release_some h
-      have hle : ∀ u, use t'.node (t.epochAt now) u ≤ use t.node (t.epochAt now) u := by
-        intro u; subst ht; simp only
-        split
-        · exact refund_le _ _ _ _ _
-        · exact Nat.le_refl _
-      refine ⟨hle v, fun hh => ?_⟩
-      have h1 := hle 0
-      have h2 : t.fundsAt (t.epochAt now) ≤ t'.fundsAt (t.epochAt now) := by
-        subst ht; simp only [Tree.fundsAt, ite_true]; omega
+      rw [use_congr (upd_other (i := t.size) (j := 0) _ _ (by omega))] at this
       omega
+  | setLimits s x c fl y =>
+    obtain ⟨hvne, h0ne⟩ := hne hf.1
+    obtain ⟨hc, g, r, hg, hr, ht⟩ := setLimits_some (fun hh => h0ne hh.symm) h
+    have hp := ho x (by omega) hc.1
+    have hvp : under t.node v (t.node x).parent = false := by
+      cases hh : under t.node v (t.node x).parent with
+      | false => rfl
+      | true => have := hf.2; rw [under_parent (fun hh => h0ne hh.symm) hp hh] at this; cases this
+    have f1par : ∀ d, (upd t.node x { t.node x with cap := c, floor := fl, expiry := y } d).parent
+        = (t.node d).parent := fun d => by
+      by_cases hd : d = x
+      · subst hd; rw [upd_same]
+      · rw [upd_other _ _ hd]
+    have hu1 : under (upd t.node x { t.node x with cap := c, floor := fl, expiry := y }) v
+        (t.node x).parent = false := by rw [under_congr (fun d _ => f1par d)]; exact hvp
+    have hu2 : under g v (t.node x).parent = false := by rw [(charge_walked hg).under]; exact hu1
+    subst ht
+    refine ⟨?_, fun hh => ?_⟩
+    · show use (replaceChildFloor _ r _ _ _) _ v ≤ _
+      rw [use_replaceChildFloor, ← hr, use_congr ((refund_walked _ _ _ _).other v hu2),
+        use_congr ((charge_walked hg).other v hu1), use_congr (upd_other _ _ hvne)]
+      exact Nat.le_refl _
+    · show use (replaceChildFloor _ r _ _ _) _ 0 ≤ t.fundsAt _
+      rw [use_replaceChildFloor, ← hr]
+      have e1 := refund_le (t.epochAt now) g (t.node x).parent
+        (max (t.node x).floor (use t.node (t.epochAt now) x) - max fl (use t.node (t.epochAt now) x)) 0
+      have e2 := (charge_bounds hg 0).2.2 rfl
+      rw [use_congr (upd_other (i := x) (j := 0) _ _ h0ne)] at e2
+      omega
+  | setAuthority s x cl =>
+    obtain ⟨_, _, _, _, ht⟩ := (step_flag_some h).1 _ _ _ rfl
+    subst ht
+    have hall : ∀ u, use (upd t.node x { t.node x with classical := cl }) (t.epochAt now) u = use t.node (t.epochAt now) u := by
+      intro u
+      by_cases hux : u = x
+      · subst hux; unfold use Node.sync; rw [upd_same]; simp only; split <;> rfl
+      · exact use_congr (upd_other _ _ hux)
+    refine ⟨Nat.le_of_eq (hall v), fun hh => ?_⟩
+    show use (upd t.node x _) _ 0 ≤ t.fundsAt _
+    rw [hall 0]; exact hh
+  | restrictPayees s x on =>
+    obtain ⟨_, _, _, ht⟩ := (step_flag_some h).2.1 _ _ _ rfl
+    subst ht
+    refine ⟨Nat.le_of_eq (use_congr (upd_other _ _ (hne hf).1)), fun hh => ?_⟩
+    show use (upd t.node x _) _ 0 ≤ t.fundsAt _
+    rw [use_congr (upd_other _ _ (hne hf).2)]; exact hh
+  | allowPayee s x m ok =>
+    obtain ⟨_, _, _, ht⟩ := (step_flag_some h).2.2 _ _ _ _ rfl
+    subst ht; exact ⟨Nat.le_refl _, fun hh => hh⟩
+  | stopNode s x =>
+    obtain ⟨_, ht⟩ := step_stopNode_some h
+    subst ht
+    refine ⟨Nat.le_of_eq (use_doStop _ _ _ _), fun hh => ?_⟩
+    rw [use_doStop]; exact hh
+  | stopWithSecret x =>
+    obtain ⟨_, ht⟩ := step_stopWithSecret_some h
+    subst ht
+    refine ⟨Nat.le_of_eq (use_doStop _ _ _ _), fun hh => ?_⟩
+    rw [use_doStop]; exact hh
+  | pay s m a =>
+    obtain ⟨_, g, hg, ht⟩ := spend_some h
+    subst ht
+    refine ⟨Nat.le_of_eq (use_congr ((charge_walked hg).other v hf)), fun hh => ?_⟩
+    have := (charge_bounds hg 0).2.2 rfl
+    show use g _ 0 ≤ Tree.fundsAt _ _
+    rw [fundsAt_now]; omega
+  | reserve s m a expiry one =>
+    obtain ⟨t1, h1, ht⟩ := step_reserve_some h
+    obtain ⟨_, g, hg, ht1⟩ := spend_some h1
+    subst ht; subst ht1
+    refine ⟨Nat.le_of_eq (use_congr ((charge_walked hg).other v hf)), fun hh => ?_⟩
+    have := (charge_bounds hg 0).2.2 rfl
+    show use g _ 0 ≤ (if t.epochAt now = t.epochAt now then t.fundsAt (t.epochAt now) else _)
+    simp only [ite_true]; omega
+  | claim i q =>
+    obtain ⟨_, ht⟩ := step_claim_some h
+    subst ht; exact ⟨Nat.le_refl _, fun hh => hh⟩
+  | release i ok =>
+    obtain ⟨_, ht⟩ := step_release_some h
+    have hle : ∀ u, use t'.node (t.epochAt now) u ≤ use t.node (t.epochAt now) u := by
+      intro u; subst ht; simp only
+      split
+      · exact refund_le _ _ _ _ _
+      · exact Nat.le_refl _
+    refine ⟨hle v, fun hh => ?_⟩
+    have h1 := hle 0
+    have h2 : t.fundsAt (t.epochAt now) ≤ t'.fundsAt (t.epochAt now) := by
+      subst ht; simp only [Tree.fundsAt, ite_true]; omega
+    omega
 
-/-- Any number of unrelated requests within epoch `e`. -/
-inductive UnrelatedRun (v e : Nat) : State → State → Prop where
-  | done (w : State) : UnrelatedRun v e w w
+/-- Any number of such requests within epoch `e`. -/
+inductive LeavesFloorRun (v e : Nat) : State → State → Prop where
+  | done (w : State) : LeavesFloorRun v e w w
   | step {w w' w'' : State} {now : Nat} {op : Op} : w.next now op = some w' →
-      w.tree.epochAt now = e → Unrelated w.tree.node v op → UnrelatedRun v e w' w'' → UnrelatedRun v e w w''
+      w.tree.epochAt now = e → LeavesFloor w.tree.node v op → LeavesFloorRun v e w' w'' → LeavesFloorRun v e w w''
 
-/-- **A floor cannot be taken away by others.** Take any reachable state in which the money covers the floors. Let all
-unrelated nodes ask for anything for the rest of the epoch: payments, new nodes, stopping their own
-children, reservations, also with stolen keys. Afterwards `v` can still spend what
-was left of its floor. -/
+/-- **Others cannot use up a floor.** Take any reachable state in which the money covers the floors. For the rest of the epoch, let anybody
+ask for anything, with any keys: payments, reservations, new nodes, stops. Also the nodes above `v` may spend what they can. Only a
+withdrawal, changes to `v` or a node above it, and what happens below `v` are left out. Afterwards `v` can still spend what was left
+of its floor. -/
 theorem floor_cannot_be_taken {w w' : State} {v e now payee a : Nat} (hw : Reachable w)
-    (h : UnrelatedRun v e w w') (hv : v < w.tree.size) (h0 : v ≠ 0) (he : w.epoch ≤ e) (hf : w.Funded e)
+    (h : LeavesFloorRun v e w w') (hv : v < w.tree.size) (h0 : v ≠ 0) (he : w.epoch ≤ e) (hf : w.Funded e)
     (hnow : w'.time ≤ now) (hep : w.tree.epochAt now = e) (hal : w.tree.active now v = true)
     (hper : w.tree.payeeAllowed v payee = true) (ha : 0 < a)
     (hfl : use w.tree.node e v + a ≤ (w.tree.node v).floor) :
@@ -378,7 +363,8 @@ theorem floor_cannot_be_taken {w w' : State} {v e now payee a : Nat} (hw : Reach
     have he1 := next_epoch hn
     obtain ⟨_, t1, hs, rfl⟩ := next_some hn
     have ho := (hw.inv (Nat.le_refl _)).shape.order
-    obtain ⟨p1, p2, p3⟩ := unrelated_step hs ho hv hfo
+    have p1 := fun u hu => leavesFloor_path hs ho hv hfo (u := u) hu
+    obtain ⟨p2, p3⟩ := leavesFloor_step hs ho hv hfo
     rw [hte] at p2 p3
     have hset := step_settings hs
     have hpar : ∀ c, c ≤ v → (t1.node c).parent = (w.tree.node c).parent := fun c hc =>

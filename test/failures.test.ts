@@ -168,7 +168,7 @@ test('two equal payments at the same time are two payments', async () => {
 
 test('the same payment from two vaults with one key', async () => {
   const second = await newVault(pad('0x02'))
-  await second.send(root, second.draft(0).addNode(0, limits(50n), agent.authority, stopHashOf(0, newSecret())))
+  await second.send(root, second.draft(0).addNode(0, limits(50n), agent.authority, stopHashOf(second, 0, newSecret())))
   const own = new Vault(env.factory, second.address, env.reader, await env.account())
   const before = await balance(SHOP)
   await Promise.all([vault, own].map((v) => v.send(agent, v.draft(1).pay(SHOP, USD))))
@@ -247,7 +247,7 @@ test('a transaction that failed does not make a request harmless', async () => {
   // One minute before midnight, somebody else with the same budget is faster.
   await env.chain.wait(DAY - (env.chain.now % DAY) - 60)
   const other = postQuantum()
-  await vault.send(agent, vault.draft(1).addNode(1, limits(40n), other.authority, stopHashOf(1, newSecret()), 2))
+  await vault.send(agent, vault.draft(1).addNode(1, limits(40n), other.authority, stopHashOf(vault, 1, newSecret()), 2))
   const faster = new Vault(env.factory, vault.address, env.reader, await env.account())
   const writeContract = async (call: Write) => {
     await faster.send(other, faster.draft(2).pay(EMERGENCY_ADDRESS, 35n * USD))
@@ -333,7 +333,7 @@ test('a node that does not know the last transaction yet', async () => {
 
 test('two equal calls of the account of a node, and a chain that sees them as one if they are the same', async () => {
   const { account } = await env.account()
-  await vault.send(root, vault.draft(0).addNode(0, limits(5n), account.address, stopHashOf(0, newSecret()), 2))
+  await vault.send(root, vault.draft(0).addNode(0, limits(5n), account.address, stopHashOf(vault, 0, newSecret()), 2))
   const known = new Set<Hex>()
   let behind = 0
   const request = async ({ method, params = [] }: Rpc) => {
@@ -404,7 +404,7 @@ test('a payment is not made again if somebody else was faster', async () => {
 
 test('a request with a signature that was written in another way is still the same', async () => {
   const group = new Group(2, [postQuantum(), postQuantum()])
-  await vault.send(root, vault.draft(0).addNode(0, limits(5n), group.authority, stopHashOf(0, newSecret()), 2))
+  await vault.send(root, vault.draft(0).addNode(0, limits(5n), group.authority, stopHashOf(vault, 0, newSecret()), 2))
   const signed = await vault.sign(group, vault.draft(2).pay(SHOP, USD))
   const before = await balance(SHOP)
   const altered = { ...signed, signature: `${signed.signature}${'00'.repeat(32)}` as Hex }
@@ -450,7 +450,7 @@ test('requests whose outcome could not be told are not accepted from others', as
 })
 
 test('a request with too little gas is refused before the relayer pays for anything', async () => {
-  const draft = vault.draft(0).addNode(0, limits(1n), postQuantum().authority, stopHashOf(0, newSecret()))
+  const draft = vault.draft(0).addNode(0, limits(1n), postQuantum().authority, stopHashOf(vault, 0, newSecret()))
   const signed = {
     ...(await signedBy(root, { data: draft.data, gas: 100_000n })),
     authorities: draft.authorities.map((a) => bytesToHex(a)),
@@ -577,11 +577,11 @@ test('after a batch, everybody learns what happened to their own draft', async (
 
 test('drafts are carried out in the order in which they were given', async () => {
   const [small, large] = [vault.draft(0).pay(SHOP, 1n), vault.draft(0)]
-  for (let i = 0; i < 60; i++) large.pay(SHOP, 1n)
-  // One request for both would need too much gas, and that is said before it is sent.
+  for (let i = 0; i < 120; i++) large.pay(SHOP, 1n)
+  // One request for both would need too much gas, whatever random number is added to it, and that is said before it is sent.
   assert.equal(await vault.refusal(await vault.sign(root, [large, small])), 'TooLittleGas')
   const { free } = (await vault.tree()).funds
-  const outcomes = await vault.sendAll(root, [small, large, vault.draft(0).withdraw(EMERGENCY_ADDRESS, free - 61n)])
+  const outcomes = await vault.sendAll(root, [small, large, vault.draft(0).withdraw(EMERGENCY_ADDRESS, free - 121n)])
   assert.equal(receipts(outcomes), 3n)
 })
 
@@ -596,7 +596,8 @@ test('a request for another vault', async () => {
 
 test('what the vault refuses costs nothing, also if it names a new key', async () => {
   const before = await height()
-  const draft = (node: number) => vault.draft(node).addNode(0, limits(1n), postQuantum().authority, stopHashOf(0, newSecret()))
+  const draft = (node: number) =>
+    vault.draft(node).addNode(0, limits(1n), postQuantum().authority, stopHashOf(vault, 0, newSecret()))
   await assert.rejects(vault.send(agent, draft(1)), /NotAbove/)
   await assert.rejects(vault.call(draft(0)), /OtherAuthority/)
   assert.equal(await height(), before)

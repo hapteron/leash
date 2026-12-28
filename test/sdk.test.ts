@@ -13,6 +13,7 @@ import {
   decodeAbiParameters,
   encodeAbiParameters,
   encodeFunctionData,
+  getContract,
   hexToBytes,
   isAddressEqual,
   pad,
@@ -49,16 +50,21 @@ import {
   leashAbi,
   newSecret,
   placeFor,
+  possibleLoss,
   quantumExposure,
   reservationId,
   signersAbi,
   signersOf,
+  rootStopHashOf,
   stopHashOf,
+  wasCollected,
   type Delivery,
+  type PaymentPayload,
   type PaymentRequired,
   type SellerRequirements,
   type SignedRequest,
   type Signer,
+  type Tree,
 } from '../sdk/index.ts'
 import {
   DAY,
@@ -120,7 +126,7 @@ test('every kind of key that the chain can check works, with real signatures', a
     new Group(2, [classical(), new Group(1, [hashBased(), postQuantum()])]),
   ]
   const draft = vault.draft(0)
-  for (const key of keys) draft.addNode(0, limits(5n), key.authority, stopHashOf(0, newSecret()))
+  for (const key of keys) draft.addNode(0, limits(5n), key.authority, stopHashOf(vault, 0, newSecret()))
   await send(draft, root)
   const { nodes } = await vault.tree()
   assert.deepEqual(
@@ -136,7 +142,7 @@ test('every kind of key that the chain can check works, with real signatures', a
   }
   for (const algorithm of [Algorithm.P256, Algorithm.ED25519]) {
     const { authority } = Key.generate(algorithm)
-    assert.throws(() => vault.draft(0).addNode(0, limits(5n), authority, stopHashOf(0, newSecret())), /cannot check/)
+    assert.throws(() => vault.draft(0).addNode(0, limits(5n), authority, stopHashOf(vault, 0, newSecret())), /cannot check/)
   }
 })
 
@@ -163,11 +169,16 @@ test('an owner with keys of two algorithms, and both have to sign', async () => 
 
 test('an account that pays for its own gas can call the vault itself', async () => {
   const wallet = await env.account()
-  await send(vault.draft(0).addNode(0, limits(5n), wallet.account.address, stopHashOf(0, newSecret())), root)
+  await send(vault.draft(0).addNode(0, limits(5n), wallet.account.address, stopHashOf(vault, 0, newSecret())), root)
   const own = new Vault(env.factory, vault.address, env.reader, wallet)
   const before = await balance(SHOP)
   await own.call(own.draft(2).pay(SHOP, USD))
-  await own.call(own.draft(2).pay(SHOP, USD).addNode(2, limits(1n), postQuantum().authority, stopHashOf(2, newSecret()), 3))
+  await own.call(
+    own
+      .draft(2)
+      .pay(SHOP, USD)
+      .addNode(2, limits(1n), postQuantum().authority, stopHashOf(own, 2, newSecret()), 3),
+  )
   assert.equal((await balance(SHOP)) - before, 2n * USD)
   assert.equal((await vault.node(3)).status.parent, 2)
   await refused(own.call(own.draft(1).pay(SHOP, USD)), /^OtherAuthority 1$/)
@@ -211,15 +222,25 @@ test('the SDK and the contracts agree on addresses and ids', async () => {
 })
 
 test('a secret stops only the node for which its hash was made', async () => {
-  const secrets = [newSecret(), newSecret()]
-  await send(vault.draft(0).addNode(0, limits(5n), postQuantum().authority, stopHashOf(0, secrets[0]!)), root)
-  await send(vault.draft(0).addNode(1, limits(5n), postQuantum().authority, stopHashOf(0, secrets[1]!)), root) // should be 1
+  const secrets = [newSecret(), newSecret(), newSecret()]
+  await send(vault.draft(0).addNode(0, limits(5n), postQuantum().authority, stopHashOf(vault, 0, secrets[0]!)), root)
+  await send(vault.draft(0).addNode(1, limits(5n), postQuantum().authority, stopHashOf(vault, 0, secrets[1]!)), root) // should be 1
   let tree = await vault.tree()
   assert.equal(isStopSecret(tree, 2, secrets[0]!), true)
   assert.equal(isStopSecret(tree, 2, secrets[1]!), false)
   assert.equal(isStopSecret(tree, 3, secrets[1]!), false, 'the hash was made for another parent')
   await assert.rejects(vault.stopWithSecret(3, secrets[1]!), /BadSecret/)
-  await send(vault.draft(0).setStopHash(3, stopHashOf(1, secrets[1]!)), root)
+  const otherVault = { chainId: vault.chainId, address: SHOP }
+  await send(vault.draft(0).setStopHash(3, stopHashOf(otherVault, 1, secrets[1]!)), root)
+  assert.equal(isStopSecret(await vault.tree(), 3, secrets[1]!), false, 'the hash was made for another vault')
+  await send(
+    vault
+      .draft(0)
+      .setStopHash(3, stopHashOf(vault, 1, secrets[1]!))
+      .setStopHash(0, rootStopHashOf(secrets[2]!)),
+    root,
+  )
+  assert.equal(isStopSecret(await vault.tree(), 0, secrets[2]!), true)
   await vault.stopWithSecret(3, secrets[1]!)
   await vault.stopWithSecret(2, secrets[0]!)
   tree = await vault.tree()
@@ -227,6 +248,48 @@ test('a secret stops only the node for which its hash was made', async () => {
     tree.nodes.map((n) => n.stopped),
     [false, false, true, true],
   )
+})
+
+test('the owner can withdraw everything, although an agent pays shortly before', async () => {
+  const [{ free }, before] = [(await vault.tree()).funds, await balance(EMERGENCY_ADDRESS)]
+  await send(vault.draft(1).pay(SHOP, 1n), agent)
+  await refused(send(vault.draft(0).stopNode(1).withdraw(EMERGENCY_ADDRESS, free), root), /^NotEnoughFunds$/)
+  await send(vault.draft(0).stopNode(1).withdrawAll(EMERGENCY_ADDRESS), root)
+  assert.equal((await balance(EMERGENCY_ADDRESS)) - before, free - 1n)
+})
+
+test('what stolen keys and forged signatures can cost', () => {
+  // The same trees as in lean/Leash/Examples.lean, below an owner with a cap of 100.
+  const treeOf = (...nodes: [parent: number, cap: bigint, floor: bigint, classical: boolean][]): Tree => ({
+    vault,
+    now: 1,
+    epoch: 0,
+    funds: { free: 500n, total: 500n, epoch: 0 },
+    reserved: 0n,
+    nodes: [[0, 100n, 100n, false] as const, ...nodes].map(([parent, cap, floor, classical], id) => ({
+      ...{ id, parent, cap, floor, classical, depth: 0, stopped: false, restricted: false, expiry: 2, epoch: 0 },
+      ...{ used: 0n, childFloors: 0n, authority: SHOP, stopHash: zeroHash },
+    })),
+  })
+  const wallet = [0, 50n, 0n, true] as [number, bigint, bigint, boolean]
+  assert.equal(quantumExposure(treeOf([0, 5n, 0n, true], [1, 5n, 0n, false], [0, 50n, 0n, false])), 5n)
+  assert.equal(quantumExposure(treeOf(wallet, wallet, wallet)), 100n, 'more than the owner has cannot go')
+  const tree = treeOf([0, 60n, 40n, false], wallet, wallet)
+  assert.equal(quantumExposure(tree), 60n, 'the floor of node 1 stays')
+  assert.equal(
+    possibleLoss(tree, (n) => n.id === 1),
+    60n,
+  )
+  assert.equal(
+    possibleLoss(tree, (n) => n.id === 0),
+    500n,
+    'the owner can withdraw everything',
+  )
+  tree.nodes[2]!.expiry = 1
+  assert.equal(quantumExposure(tree), 50n)
+  tree.nodes[1]!.stopped = true
+  tree.nodes[2]!.expiry = 2
+  assert.equal(quantumExposure(tree), 100n, 'a stopped node keeps nothing')
 })
 
 test('the SDK and the vault agree on what every node can spend', async () => {
@@ -238,7 +301,7 @@ test('the SDK and the vault agree on what every node can spend', async () => {
     [3, 40n, 5n, true],
   ] as const) {
     const key = old ? classical() : postQuantum()
-    await send(vault.draft(0).addNode(parent, limits(cap, floor), key.authority, stopHashOf(parent, newSecret())), root)
+    await send(vault.draft(0).addNode(parent, limits(cap, floor), key.authority, stopHashOf(vault, parent, newSecret())), root)
     keys.push(key)
   }
   const compare = async () => {
@@ -422,9 +485,9 @@ test('many drafts go in several transactions, and what happened to each is known
 
 test('drafts that need more gas together than one request may use are divided', async () => {
   const drafts = Array.from({ length: 40 }, () =>
-    vault.draft(0).addNode(0, limits(1n), agent.authority, stopHashOf(0, newSecret())),
+    vault.draft(0).addNode(0, limits(1n), agent.authority, stopHashOf(vault, 0, newSecret())),
   )
-  drafts[7] = vault.draft(0).addNode(99, limits(1n), agent.authority, stopHashOf(99, newSecret()))
+  drafts[7] = vault.draft(0).addNode(99, limits(1n), agent.authority, stopHashOf(vault, 99, newSecret()))
   const signed = await vault.sign(root, drafts, { gas: 5_000_000n })
   assert.equal(await vault.refusal(signed), 'TooLittleGas')
   const outcomes = await vault.sendAll(root, drafts, { gas: 5_000_000n })
@@ -473,7 +536,7 @@ test('a new node gets the number that was agreed, or none', async () => {
   const draft = () =>
     vault
       .draft(0)
-      .addNode(0, limits(5n), agent.authority, stopHashOf(0, newSecret()), next)
+      .addNode(0, limits(5n), agent.authority, stopHashOf(vault, 0, newSecret()), next)
       .allowPayee(next, SHOP)
       .restrictPayees(next, true)
   await send(draft(), root)
@@ -505,7 +568,7 @@ test(
 
     const size = await vault.size()
     const draft = vault.draft(0)
-    for (const authority of authorities) draft.addNode(0, limits(5n), authority, stopHashOf(0, newSecret()))
+    for (const authority of authorities) draft.addNode(0, limits(5n), authority, stopHashOf(vault, 0, newSecret()))
     await send(draft, root)
     const before = await balance(SHOP)
     // Each agent has its own connection and its own key, and knows nothing of the others.
@@ -624,6 +687,8 @@ test('a seller accepts only streams that meet its requirements', async () => {
   await refuses(/another token/, { token: EMERGENCY_ADDRESS })
   await refuses(/pays somebody else/, { payee: EMERGENCY_ADDRESS })
   await refuses(/too little/, { price: PRICE + 1n })
+  await refuses(/too long/, { maxChainLength: 7 })
+  await refuses(/too long/, {}, new Buyer(vault, agent, shop.authority, await reserveStream(1025, 0)))
   await refuses(/too soon/, { seconds: DAY + 100 })
   await refuses(/belongs to somebody else/, {}, new Buyer(vault, stranger, shop.authority, chains))
   await refuses(/opened by somebody else/, {}, new Buyer(vault, agent, stranger.authority, chains))
@@ -833,6 +898,34 @@ test('an x402 shop is paid with a one-time payment and needs to know nothing abo
   assert.equal(available(tree, 1), 48n * USD)
 })
 
+test('some tokens do not fail if a payment is collected again, but it pays only once', async () => {
+  const token = await env.deploy('RepeatDollar')
+  const usd = getContract({ address: token, abi: env.usd.abi, client: { public: env.reader, wallet: env.relayer } })
+  const own = await Vault.create(env.factory, { ...settings, token }, root.authority, zeroHash, env.reader, env.relayer)
+  await usd.write.mint([own.address, 10n * USD])
+  await own.recordDeposit()
+  const network = `eip155:${own.chainId}`
+  const asked = { scheme: 'exact', network, amount: '2000000', asset: token, payTo: SHOP, maxTimeoutSeconds: 60 }
+  const draft = own.draft(0)
+  const [payment, other] = [1, 2].map(() => {
+    const reserved = draft.reserveOneTimePayment(SHOP, 2n * USD, env.chain.now + 60)
+    return createPaymentPayload({ x402Version: 2, resource: { url: '' }, accepts: [asked] }, asked, own.address, reserved)
+  }) as [PaymentPayload, PaymentPayload]
+  await own.send(root, draft)
+  assert.equal(await canCollect(env.reader, payment, asked), true)
+  const collect = async () =>
+    env.reader.waitForTransactionReceipt({ hash: await usd.write.transferWithAuthorization(collectArgs(payment)) })
+  const [first, second] = [await collect(), await collect()]
+  assert.deepEqual([first.status, second.status], ['success', 'success'])
+  assert.equal(await usd.read.balanceOf([SHOP]), 2n * USD)
+  assert.equal(wasCollected(first, payment, asked), true)
+  assert.equal(wasCollected(second, payment, asked), false, 'this one moved no money')
+  assert.equal(wasCollected(first, other, asked), false, 'this is another payment')
+  assert.equal(wasCollected(first, payment, { ...asked, asset: env.usd.address }), false, 'this is another token')
+  assert.equal(await canCollect(env.reader, payment, asked), false, 'it was collected already')
+  assert.equal(await canCollect(env.reader, other, asked), true)
+})
+
 test('reservations end, and what nobody collected can be spent again', async () => {
   const draft = vault.draft(1)
   const payments = [60, 60, 3600].map((seconds) => draft.reserveOneTimePayment(SHOP, USD, env.chain.now + seconds))
@@ -896,6 +989,8 @@ test('requests can be read by people', async () => {
   ]
   const { request, authorities } = await vault.sign(root, draft)
   assert.deepEqual(describe(request.data, authorities), lines)
+  const all = vault.draft(0).withdraw(SHOP, USD).withdrawAll(SHOP)
+  assert.deepEqual(describe(all.data), ['withdraw 1 USDT0 to SHOP', 'withdraw all free money to SHOP'])
   const several = dataOf([vault.draft(1).pay(SHOP, 1n), vault.draft(0).stopNode(2).setStopHash(3, zeroHash)], 1_000_000n)
   assert.deepEqual(describe(several), [
     'each of the following on its own, so that some may be skipped:',

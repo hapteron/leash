@@ -22,7 +22,7 @@ theorem inactive_node_is_refused {t : Tree} {now s : Nat} {op : Op} (hs : op.sig
   | allowPayee s' v m ok => cases hs; simp [Tree.step, hsp]
   | stopNode s' v => cases hs; simp [Tree.step, hsp]
   | pay v m a => cases hs; simp [Tree.step, Tree.spend, hd]
-  | reserve v m a expiry => cases hs; simp [Tree.step, Tree.spend, hd]
+  | reserve v m a expiry one => cases hs; simp [Tree.step, Tree.spend, hd]
   | deposit a => cases hs
   | stopWithSecret v => cases hs
   | claim i q => cases hs
@@ -41,7 +41,7 @@ theorem own_key_only {w w' : State} {now : Nat} {op : Op} (h : w.next now op = s
     simp [addAt, this] at hh
   cases op with
   | pay x m a => rw [add x a hg]; rfl
-  | reserve x m a expiry => rw [add x a hg]; rfl
+  | reserve x m a expiry one => rw [add x a hg]; rfl
   | release i ok =>
     have := subAt_le w.own (w.tree.reservation i).node (w.tree.reservation i).epoch (w.tree.reservation i).left v e
     simp only [State.ownAfter] at hg; omega
@@ -51,7 +51,7 @@ theorem own_key_only {w w' : State} {now : Nat} {op : Op} (h : w.next now op = s
 /-- **Restrictions on payees hold for the whole branch.** Money is paid or reserved only for a payee that is allowed
 by every restricted node from the one that pays up to the root. -/
 theorem only_allowed_payees {w w' : State} (hw : Reachable w) {now v m a : Nat}
-    (h : (w.next now (.pay v m a) = some w') ∨ ∃ expiry, w.next now (.reserve v m a expiry) = some w')
+    (h : (w.next now (.pay v m a) = some w') ∨ ∃ expiry one, w.next now (.reserve v m a expiry one) = some w')
     {u : Nat} (hu : under w.tree.node u v = true) (hf : (w.tree.node u).restricted = true) :
     w.tree.allowed u m = true := by
   have ho := (hw.inv (Nat.le_refl _)).shape.order
@@ -60,7 +60,7 @@ theorem only_allowed_payees {w w' : State} (hw : Reachable w) {now v m a : Nat}
     obtain ⟨⟨hv, _, _, _, hp⟩, _⟩ := spend_some hs
     have := (pathAll_iff ho hv).1 hp u hu
     simpa [hf] using this
-  rcases h with h | ⟨expiry, h⟩
+  rcases h with h | ⟨expiry, one, h⟩
   · obtain ⟨_, t, hs, _⟩ := next_some h; exact key t hs
   · obtain ⟨_, t, hs, _⟩ := next_some h
     obtain ⟨t1, h1, _⟩ := step_reserve_some hs
@@ -95,7 +95,7 @@ theorem step_size {t t' : Tree} {now : Nat} {op : Op} (h : t.step now op = some 
   | stopNode s v => obtain ⟨_, ht⟩ := step_stopNode_some h; subst ht; exact Or.inl rfl
   | stopWithSecret v => obtain ⟨_, ht⟩ := step_stopWithSecret_some h; subst ht; exact Or.inl rfl
   | pay v m a => exact Or.inl (spend_rest h).1
-  | reserve v m a expiry => obtain ⟨t1, h1, ht⟩ := step_reserve_some h; subst ht; exact Or.inl (spend_rest h1).1
+  | reserve v m a expiry one => obtain ⟨t1, h1, ht⟩ := step_reserve_some h; subst ht; exact Or.inl (spend_rest h1).1
   | claim i q => obtain ⟨_, ht⟩ := step_claim_some h; subst ht; exact Or.inl rfl
   | release i ok => obtain ⟨_, ht⟩ := step_release_some h; subst ht; exact Or.inl rfl
 

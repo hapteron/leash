@@ -8,6 +8,7 @@ import {
   hexToBytes,
   isAddressEqual,
   keccak256,
+  maxUint112,
   type Address,
   type Hex,
 } from 'viem'
@@ -57,6 +58,10 @@ export function reservationId({ chainId, address }: VaultId, node: number, salt:
 
 /** `expiry` is a time in seconds, at most in the year 2106. */
 export type Limits = { cap: bigint; floor: bigint; expiry: number }
+
+/** The vault takes this amount for all free money. */
+const ALL = maxUint112
+
 export type OneTimePayment = { id: Hex; secret: Hex; payee: Address; amount: bigint; expiry: number }
 
 /**
@@ -110,7 +115,7 @@ export class Draft {
    * A new node for this authority, or for an account that exists already. Several nodes may have the same one, and then one
    * signature can serve all of them.
    *
-   * `stopHash` is `stopHashOf(parent, secret)`.
+   * `stopHash` is `stopHashOf(vault, parent, secret)`.
    *
    * `next` is the number that the new node has to get, which is `Vault.size`. Say it if other calls name the new node:
    * if somebody else added a node in the meantime, the calls are refused instead of changing the wrong one.
@@ -131,7 +136,7 @@ export class Draft {
     return this.#add(encodeFunctionData({ abi: leashAbi, functionName: 'setAuthority', args }))
   }
 
-  /** `stopHash` is `stopHashOf(parent, secret)`, where `parent` is the node above `node`. */
+  /** `stopHash` is `stopHashOf(vault, parent, secret)`, where `parent` is the node above `node`, or `rootStopHashOf(secret)` for node 0. */
   setStopHash(node: number, stopHash: Hex): this {
     return this.#add(encodeFunctionData({ abi: leashAbi, functionName: 'setStopHash', args: [this.node, node, stopHash] }))
   }
@@ -148,9 +153,17 @@ export class Draft {
     return this.#add(encodeFunctionData({ abi: leashAbi, functionName: 'stopNode', args: [this.node, node] }))
   }
 
-  /** Only for node 0. */
+  /** Only for node 0. The vault refuses it if less is free at that moment, for example because a node has just paid. */
   withdraw(to: Address, amount: bigint): this {
     return this.#add(encodeFunctionData({ abi: leashAbi, functionName: 'withdraw', args: [to, amount] }))
+  }
+
+  /**
+   * Only for node 0. Withdraws all free money, however much that is at that moment. What a node has reserved shortly before is not free.
+   * So stop the nodes in the same draft, and look at the amount in the event `Withdrawn`.
+   */
+  withdrawAll(to: Address): this {
+    return this.withdraw(to, ALL)
   }
 
   /** Only for node 0. For tokens of another kind that somebody sent to the vault. */
@@ -269,7 +282,7 @@ export function explain(
     case 'stopNode':
       return [`stop node ${call.args[1]} and everything below it, permanently`]
     case 'withdraw':
-      return [`withdraw ${amount(call.args[1])} to ${call.args[0]}`]
+      return [`withdraw ${call.args[1] === ALL ? 'all free money' : amount(call.args[1])} to ${call.args[0]}`]
     case 'withdrawOtherToken':
       return [`send ${call.args[2]} units of another token, ${call.args[0]}, to ${call.args[1]}`]
     default:

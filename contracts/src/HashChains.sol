@@ -9,15 +9,21 @@ import {MerkleProof} from "@openzeppelin/contracts/utils/cryptography/MerkleProo
 library HashChains {
     /// @notice The Merkle root that link `link` of chain `chain` leads to.
     /// @param id The reservation. It is hashed into every link, so a link is worth nothing in any other reservation.
+    /// @param link The caller has checked that the chain has this link.
     function rootOf(bytes32 id, uint256 chain, uint256 link, bytes32 value, bytes32[] calldata path)
         internal
         pure
         returns (bytes32)
     {
         bytes32 salt = Hashes.efficientKeccak256(id, bytes32(chain));
-        // link k -> link k - 1 -> … -> link 0 -> leaf of the tree
-        for (uint256 i; i <= link; ++i) {
-            value = Hashes.efficientKeccak256(salt, value);
+        // link k -> link k - 1 -> … -> link 0 -> leaf of the tree. That is `value = Hashes.efficientKeccak256(salt, value)` for
+        // `link + 1` times, but the salt is written only once, which saves a third of the gas.
+        assembly ("memory-safe") {
+            mstore(0x00, salt)
+            for { let i := add(link, 1) } i { i := sub(i, 1) } {
+                mstore(0x20, value)
+                value := keccak256(0x00, 0x40)
+            }
         }
         return MerkleProof.processProofCalldata(path, value);
     }

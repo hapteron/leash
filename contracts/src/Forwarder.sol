@@ -19,10 +19,13 @@ contract Forwarder is ERC2771Forwarder("LEASH") {
 
     /// @dev In a batch, the original also uses up a request whose call fails. Then anyone could spoil a request by sending it
     /// at a moment when it fails. Here a request is used up only if it was carried out: if its call fails, the whole batch
-    /// reverts. As in the original, a batch with an address for refunds skips requests that are not valid any more.
+    /// reverts. As in the original, a batch with an address for refunds skips requests that are not valid any more. But a check of a
+    /// signature also says no when it runs out of gas. This leaves only 1/64 of the gas at each level of calls (EIP-150). So if less
+    /// than a quarter is left, the batch reverts too. Give it a third more gas than it needs, in case its last request is skipped.
     function _execute(ForwardRequestData calldata r, bool requireValidRequest) internal override returns (bool done) {
+        uint256 gas = gasleft();
         uint256 nonce = nonces(r.from);
         done = super._execute(r, requireValidRequest);
-        if (!done && nonces(r.from) != nonce) revert Errors.FailedCall();
+        if (!done && (nonces(r.from) != nonce || gasleft() < gas / 4)) revert Errors.FailedCall();
     }
 }

@@ -33,6 +33,17 @@ contract SmartAccount is IERC1271 {
     }
 }
 
+/// @dev A contract account whose check of a signature costs as much gas as one that checks P-256 in Solidity. Its owner has key 1.
+contract CostlyAccount is IERC1271 {
+    function isValidSignature(bytes32 hash, bytes calldata signature) external view returns (bytes4) {
+        uint256 start = gasleft();
+        while (start - gasleft() < 300_000) {}
+        return ECDSA.recover(hash, signature) == address(0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf)
+            ? IERC1271.isValidSignature.selector
+            : bytes4(0xffffffff);
+    }
+}
+
 /// @dev A worthless token. When the owner removes it, it sends a request that is waiting.
 contract BusyToken {
     Forwarder private immutable _forwarder;
@@ -427,6 +438,27 @@ contract RequestsTest is LeashTest {
         assertEq(signers.createGroup(members, 2), group);
     }
 
+    /// @dev A member with more than 20 bytes is a key and the contract that checks it (ERC-7913). It is no account of a
+    /// post-quantum key, whatever its first 20 bytes are.
+    function test_a_member_that_is_not_an_account_counts_as_classical() public {
+        bytes[] memory members = new bytes[](1);
+        members[0] = abi.encodePacked(_authority(Key(false, 31)));
+        assertTrue(signers.isPostQuantum(signers.createGroup(members, 1)));
+        members[0] = abi.encodePacked(_authority(Key(false, 31)), uint8(1));
+        assertFalse(signers.isPostQuantum(signers.createGroup(members, 1)));
+    }
+
+    /// @dev A node can be made with the authority 0, and a node that does not exist has it too.
+    function test_nobody_acts_for_the_authority_0() public {
+        uint256 v = vault.size();
+        _do(0, abi.encodeCall(IActions.addNode, (0, 0, 1e6, 0, uint32(block.timestamp + 1 days), address(0), 0)));
+        vm.startPrank(address(0));
+        vm.expectRevert(abi.encodeWithSelector(Leash.OtherAuthority.selector, v));
+        vault.pay(uint32(v), SHOP, 1);
+        vm.expectRevert(abi.encodeWithSelector(Leash.NoSuchNode.selector, v + 1));
+        vault.pay(uint32(v + 1), SHOP, 1);
+    }
+
     // ---------------------------------------------------------------- one signature for many agents
 
     /// @dev `n` agents that share one key, as the agents of one program do.
@@ -677,17 +709,29 @@ contract RequestsTest is LeashTest {
 
     /// @dev Wallets look for the smallest amount of gas with which a transaction succeeds. At that amount nothing may be missing.
     function test_a_batch_with_too_little_gas_fails_as_a_whole() public {
-        uint256[2] memory who = [agent, classic];
-        ERC2771Forwarder.ForwardRequestData[] memory list = new ERC2771Forwarder.ForwardRequestData[](2);
+        // the third one belongs to a group in a group, so its check has several levels of calls
+        address[3] memory costly;
+        costly[0] = address(new CostlyAccount());
+        for (uint256 i = 1; i < 3; ++i) {
+            costly[i] = signers.createGroup(_one(abi.encodePacked(costly[i - 1])), 1);
+        }
+        uint256 v = vault.size();
+        _do(0, abi.encodeCall(IActions.addNode, (0, 0, 1e6, 0, uint32(block.timestamp + 1 days), costly[2], 0)));
+        ERC2771Forwarder.ForwardRequestData[] memory list = new ERC2771Forwarder.ForwardRequestData[](3);
+        list[0] = _signed(_key(agent), _payFrom(agent, 1e6));
+        list[1] = _signed(_key(classic), _payFrom(classic, 1e6));
+        list[2] = _signed(Key(true, 1), _payFrom(v, 1e6));
+        list[2].from = costly[2];
+        list[2].signature = _sign(Key(true, 1), _digest(list[2]));
         for (uint256 i; i < 2; ++i) {
-            list[i] = _signed(_key(who[i]), _payFrom(who[i], 1e6));
+            list[2].signature = abi.encode(_one(abi.encodePacked(costly[i])), _one(list[2].signature));
         }
         bytes memory data = abi.encodeCall(forwarder.executeBatch, (list, payable(address(this))));
         uint256 works;
         for (uint256 gas_ = 100_000; gas_ < 4_000_000; gas_ += 9973) {
             uint256 snapshot = vm.snapshotState();
             (bool ok,) = address(forwarder).call{gas: gas_}(data);
-            assertEq(usd.balanceOf(SHOP), ok ? 2e6 : 0);
+            assertEq(usd.balanceOf(SHOP), ok ? 3e6 : 0);
             if (ok) ++works;
             vm.revertToState(snapshot);
         }
@@ -704,6 +748,8 @@ contract RequestsTest is LeashTest {
         vm.etch(PRECOMPILE, hex"60015f526001601ff3"); // answers with one byte instead of a word
         _refused(r);
         vm.etch(PRECOMPILE, hex"60025f5260205ff3"); // answers 2
+        _refused(r);
+        vm.etch(PRECOMPILE, hex"60015f5260405ff3"); // answers 1 and another word
         _refused(r);
     }
 }

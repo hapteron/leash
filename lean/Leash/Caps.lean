@@ -3,7 +3,7 @@ import Leash.Changes
 /-!
 # Caps
 
-How much can be spent, by whom, over how long, and how much can be lost to stolen keys or to a quantum computer.
+How much can be spent, by whom, over how long, and with stolen keys. `Risk.lean` gives a smaller number for stolen keys.
 -/
 
 namespace Leash
@@ -56,7 +56,7 @@ theorem step_cap {t t' : Tree} {now : Nat} {op : Op} (h : t.step now op = some t
     | withdraw a => simp only [Tree.step] at h; split at h <;> cases h; rfl
     | stopNode s' v => obtain ⟨_, ht⟩ := step_stopNode_some h; subst ht; exact doStop_cap _ _ _ _
     | pay v m a => exact config_cap (spend_config h u)
-    | reserve v m a expiry =>
+    | reserve v m a expiry one =>
       obtain ⟨t1, h1, ht⟩ := step_reserve_some h; subst ht; exact config_cap (spend_config h1 u)
     | deposit a => cases hs
     | stopWithSecret v => cases hs
@@ -210,54 +210,7 @@ theorem containment {w : State} (hw : Reachable w) (K : List Nat) (hK : ∀ k, k
     have h4 : w.total k x = sum w.tree.size (fun v => if under w.tree.node k v then w.own v x else 0) := rfl
     omega
 
-/-! ### Quantum exposure -/
-
-/-- A node with a classical key and no classical key above it. -/
-def topClassical (f : Nat → Node) (n : Nat) (k : Nat) : Bool :=
-  (f k).classical && (List.range n).all (fun j => !(under f j k && (f j).classical && j != k))
-
-/-- **Quantum exposure**: the caps of the topmost classical nodes, added up. -/
-def exposure (f : Nat → Node) (n : Nat) (cap : Nat → Nat) : Nat :=
-  (((List.range n).filter (topClassical f n)).map cap).sum
-
-theorem top_exists {f : Nat → Node} {n : Nat} {c v : Nat} (hv : v < n) (hc : (f c).classical = true)
-    (hu : under f c v = true) : ∃ k, k < n ∧ topClassical f n k = true ∧ under f k v = true := by
-  induction c using Nat.strongRecOn with
-  | _ c ih =>
-    have hcn : c < n := Nat.lt_of_le_of_lt (under_le hu) hv
-    cases ht : topClassical f n c with
-    | true => exact ⟨c, hcn, ht, hu⟩
-    | false =>
-      simp only [topClassical, hc, Bool.true_and] at ht
-      rw [List.all_eq_false] at ht
-      obtain ⟨j, _, hj⟩ := ht
-      simp at hj
-      obtain ⟨⟨h1, h2⟩, h3⟩ := hj
-      have hlt : j < c := by have := under_le h1; omega
-      exact ih j hlt h2 (under_trans h1 hu)
-
-/-- **Quantum containment.** Suppose every classical signature can be forged. Everything that can then be
-committed in an epoch, by classical nodes and by any node below them, is at most the
-quantum exposure of the tree. Post-quantum nodes with no classical node above them lose nothing. -/
-theorem quantum_containment {w : State} (hw : Reachable w) (x : Nat) :
-    sum w.tree.size (fun v =>
-      if (List.range w.tree.size).any (fun c => (w.tree.node c).classical && under w.tree.node c v)
-      then w.own v x else 0) ≤ exposure w.tree.node w.tree.size (fun k => w.peak k x) := by
-  have h1 := containment hw ((List.range w.tree.size).filter (topClassical w.tree.node w.tree.size))
-    (fun k hk => by simpa using (List.mem_filter.1 hk).1) x
-  refine Nat.le_trans (sum_le ?_) h1
-  intro v hv
-  cases ha : (List.range w.tree.size).any (fun c => (w.tree.node c).classical && under w.tree.node c v) with
-  | false => simp
-  | true =>
-    rw [List.any_eq_true] at ha
-    obtain ⟨c, _, hc⟩ := ha
-    simp only [Bool.and_eq_true] at hc
-    obtain ⟨k, hkn, hk1, hk2⟩ := top_exists hv hc.1 hc.2
-    have : belowAny w.tree.node ((List.range w.tree.size).filter (topClassical w.tree.node w.tree.size)) v = true := by
-      rw [belowAny, List.any_eq_true]
-      exact ⟨k, List.mem_filter.2 ⟨by simpa using hkn, hk1⟩, hk2⟩
-    simp [this]
+/-! ### Kinds of keys -/
 
 /-- What is always true about key kinds: the root is never classical, and a post-quantum-only tree has
 no classical node at all. -/
@@ -294,7 +247,7 @@ theorem kinds_step {t t' : Tree} {now : Nat} {op : Op} (h : t.step now op = some
       | withdraw a => simp only [Tree.step] at h; split at h <;> cases h; exact hc
       | stopNode s' v => obtain ⟨_, ht⟩ := step_stopNode_some h; subst ht; rw [(doStop_rest _ _ _ _).2.2.1]; exact hc
       | pay v m a => rw [config_classical (spend_config h u)]; exact hc
-      | reserve v m a expiry =>
+      | reserve v m a expiry one =>
         obtain ⟨t1, h1, ht⟩ := step_reserve_some h; subst ht
         rw [show ({ t1 with reservationCount := _, reservation := _ } : Tree).node u = t1.node u from rfl,
           config_classical (spend_config h1 u)]; exact hc
@@ -339,7 +292,7 @@ theorem kinds_step {t t' : Tree} {now : Nat} {op : Op} (h : t.step now op = some
       | stopNode s v => obtain ⟨_, ht⟩ := step_stopNode_some h; subst ht; exact absurd hu hun
       | stopWithSecret v => obtain ⟨_, ht⟩ := step_stopWithSecret_some h; subst ht; exact absurd hu hun
       | pay v m a => rw [(spend_rest h).1] at hu; exact absurd hu hun
-      | reserve v m a expiry =>
+      | reserve v m a expiry one =>
         obtain ⟨t1, h1, ht⟩ := step_reserve_some h; subst ht
         rw [show ({ t1 with reservationCount := _, reservation := _ } : Tree).size = t1.size from rfl, (spend_rest h1).1] at hu
         exact absurd hu hun
@@ -360,15 +313,5 @@ theorem Reachable.kinds {w : State} (hw : Reachable w) : KindsOk w.tree := by
   | cons hn _ ih =>
     obtain ⟨_, t, hs, rfl⟩ := next_some hn
     exact ih (kinds_step hs hp0 h0) (Nat.lt_of_lt_of_le hp0 (step_settings hs).2.2.2)
-
-/-- **A post-quantum-only tree has zero quantum exposure.** -/
-theorem pq_only_exposure {w : State} (hw : Reachable w) (hq : w.tree.pqOnly = true) (cap : Nat → Nat) :
-    exposure w.tree.node w.tree.size cap = 0 := by
-  have : (List.range w.tree.size).filter (topClassical w.tree.node w.tree.size) = [] := by
-    rw [List.filter_eq_nil_iff]
-    intro k hk
-    have := hw.kinds.2 hq k (by simpa using hk)
-    simp [topClassical, this]
-  simp [exposure, this]
 
 end Leash

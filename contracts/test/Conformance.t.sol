@@ -7,12 +7,12 @@ import {IActions} from "./support/IActions.sol";
 import {LeashTest} from "./support/LeashTest.sol";
 
 /// @notice The contract has to agree with the Lean specification, request by request.
-/// @dev test/runs/*.txt are written by `lake exe runs`, which executes `Tree.step`, the function the theorems
+/// @dev test/runs.txt is written by `lake exe runs`, which executes `Tree.step`, the function the theorems
 /// are about. For every request the contract must accept or refuse as the specification does, and afterwards
 /// every field of every node and reservation, the money, and what each node can still spend must be the same.
 contract ConformanceTest is LeashTest {
     uint256 private constant NODE = 12;
-    uint256 private constant RESERVATION = 5;
+    uint256 private constant RESERVATION = 6;
 
     struct Reader {
         bytes data;
@@ -34,20 +34,11 @@ contract ConformanceTest is LeashTest {
     mapping(uint256 run => mapping(uint256 i => uint256)) private sizes; // of reservations, when they were made
     mapping(bytes4 => uint256) private refusals;
     uint256 private run;
-    bool private oneTime;
     uint256 private accepted;
     uint256 private refused;
 
-    function test_streams() public {
-        _replay("test/runs/streams.txt");
-    }
-
-    function test_one_time_payments() public {
-        oneTime = true;
-        _replay("test/runs/one-time.txt");
-    }
-
-    function _replay(string memory path) private {
+    function test_the_contract_answers_like_the_specification() public {
+        string memory path = "test/runs.txt";
         _base();
         while (this.next(path)) {
             ++run;
@@ -70,6 +61,7 @@ contract ConformanceTest is LeashTest {
         _report("  nothing to do", Leash.NothingToDo.selector);
         _report("  too early", Leash.TooEarly.selector);
         _report("  too long", Leash.TooLong.selector);
+        _report("  not collectable any more, or not in parts", bytes4(keccak256("Error(string)")));
     }
 
     /// @dev Every rule has to have refused something, otherwise the runs did not test it.
@@ -120,7 +112,7 @@ contract ConformanceTest is LeashTest {
         if (done != ok) emit log_named_bytes("revert data", err);
         assertEq(done, ok, where);
         if (!ok) {
-            _requireKnownRefusal(bytes4(err), where);
+            _requireKnownRefusal(op[0], bytes4(err), where);
             ++refused;
             return;
         }
@@ -160,7 +152,7 @@ contract ConformanceTest is LeashTest {
         } else if (kind == 9) {
             _do(a, _pay(_payee(b), c));
         } else if (kind == 10) {
-            _reserve(a, _payee(b), c, d);
+            _reserve(a, _payee(b), c, d, e == 1);
         } else if (kind == 11) {
             _claim(a, b);
         } else if (kind == 12) {
@@ -171,7 +163,7 @@ contract ConformanceTest is LeashTest {
         }
     }
 
-    function _reserve(uint256 v, address payee, uint256 amount, uint256 expiry) private {
+    function _reserve(uint256 v, address payee, uint256 amount, uint256 expiry, bool oneTime) private {
         bytes32 id = vault.reservationId(v, bytes32(nextNonce));
         if (oneTime) {
             _do(v, abi.encodeCall(IActions.reserveOneTimePayment, (payee, uint80(amount), uint40(expiry), _paymentHash(id))));
@@ -187,13 +179,13 @@ contract ConformanceTest is LeashTest {
 
     function _claim(uint256 i, uint256 q) private {
         bytes32 id = ids[run][i];
-        if (oneTime) {
-            Leash.Reservation memory r_ = vault.reservation(id);
+        Leash.Reservation memory r_ = vault.reservation(id);
+        if (r_.kind == Leash.Kind.OneTime) {
             usd.transferWithAuthorization(address(vault), r_.payee, q, 0, r_.expiry, id, _oneTimeSignature(id, id));
             vault.release(id);
         } else {
             uint256 chainLength = sizes[run][i];
-            uint256 k = vault.reservation(id).claimed + q;
+            uint256 k = r_.claimed + q;
             bytes32 x = k <= chainLength ? _link(id, 0, chainLength, _last(id, 0), k) : bytes32(0);
             assertEq(vault.claim(id, 0, k, x, new bytes32[](0)), q, "claimed amount");
         }
@@ -203,13 +195,15 @@ contract ConformanceTest is LeashTest {
         return address(uint160(0xBEEF0000 + m));
     }
 
-    /// @dev A refusal has to come from one of the vault's rules, not from a mistake in this test.
-    function _requireKnownRefusal(bytes4 err, string memory where) private {
-        bool known = err == Leash.NoSuchNode.selector || err == Leash.NotAbove.selector || err == Leash.NotActive.selector
-            || err == Leash.PayeeNotAllowed.selector || err == Leash.OverCap.selector || err == Leash.NotEnoughFunds.selector
-            || err == Leash.BadLimits.selector || err == Leash.ChildFloorsTooHigh.selector || err == Leash.TooDeep.selector
-            || err == Leash.PostQuantumOnly.selector || err == Leash.NothingToDo.selector || err == Leash.TooEarly.selector
-            || err == Leash.BadLink.selector || err == Leash.NoSuchReservation.selector || err == Leash.TooLong.selector;
+    /// @dev A refusal has to come from one of the vault's rules, not from a mistake in this test. For a one-time payment, the token
+    /// refuses.
+    function _requireKnownRefusal(uint256 kind, bytes4 err, string memory where) private {
+        bool known = kind == 11 && err == bytes4(keccak256("Error(string)")) || err == Leash.NoSuchNode.selector
+            || err == Leash.NotAbove.selector || err == Leash.NotActive.selector || err == Leash.PayeeNotAllowed.selector
+            || err == Leash.OverCap.selector || err == Leash.NotEnoughFunds.selector || err == Leash.BadLimits.selector
+            || err == Leash.ChildFloorsTooHigh.selector || err == Leash.TooDeep.selector || err == Leash.PostQuantumOnly.selector
+            || err == Leash.NothingToDo.selector || err == Leash.TooEarly.selector || err == Leash.BadLink.selector
+            || err == Leash.NoSuchReservation.selector || err == Leash.TooLong.selector;
         if (!known) emit log_named_bytes32("unexpected error", err);
         assertTrue(known, where);
         ++refusals[err];
@@ -272,6 +266,7 @@ contract ConformanceTest is LeashTest {
             assertEq(r_.epoch, want[2], where);
             assertEq(r_.left, want[3], where);
             assertEq(r_.expiry, want[4], where);
+            assertEq(r_.kind == Leash.Kind.OneTime, want[5] == 1, where);
             reserved += r_.left;
         }
         assertEq(vault.reserved(), reserved, where);
@@ -284,10 +279,10 @@ contract ConformanceTest is LeashTest {
     function _next(Reader memory r) private pure returns (uint256 w) {
         bytes memory data = r.data;
         uint256 position = r.position;
-        require(position + 8 <= data.length, "run too short");
+        require(position + 4 <= data.length, "run too short");
         assembly ("memory-safe") {
-            w := shr(192, mload(add(add(data, 0x20), position)))
+            w := shr(224, mload(add(add(data, 0x20), position)))
         }
-        r.position = position + 8;
+        r.position = position + 4;
     }
 }

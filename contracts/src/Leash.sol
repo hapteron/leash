@@ -44,8 +44,8 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         bool pqOnly; //               refuse nodes whose authority a quantum computer could forge
         uint80 cap; //                the root's cap per epoch
         uint32 expiry; //             from then on, all nodes are inactive unless the owner sets a later time, at most in 2106
-        bytes32 stopHash; //          `_hashOf(STOP, 0, secret)` of the secret that stops the root
-        bytes32 emergencyHash; //     `_hashOf(EMERGENCY, 0, secret)` of the emergency secret
+        bytes32 stopHash; //          `_hashOf(STOP, secret)` of the secret that stops the root
+        bytes32 emergencyHash; //     `_hashOf(EMERGENCY, secret)` of the emergency secret
     }
 
     struct Status {
@@ -55,7 +55,7 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         bool restricted;
         bool classical;
         uint32 expiry;
-        uint32 epoch; // of its last payment
+        uint32 epoch; // the one that `used` belongs to
         uint80 used; //  what counted against its cap in that epoch
     }
 
@@ -102,7 +102,7 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         uint80 left;
         address payee;
         uint80 price; // per unit of a stream
-        bytes32 commitment; // Merkle root of a stream, or `_hashOf(PAYMENT, 0, secret)` for a one-time payment
+        bytes32 commitment; // Merkle root of a stream, or `_hashOf(PAYMENT, secret)` for a one-time payment
     }
 
     struct Funds {
@@ -128,8 +128,11 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     uint256 public immutable maxDepth;
     bool public immutable pqOnly;
     bytes32 public immutable emergencyHash;
-    /// @notice Whether the token has EIP-3009, and so whether there are one-time payments.
+    /// @notice Whether there are one-time payments: only if the token had the views of EIP-3009 when the vault was made. It also has to
+    /// accept signatures of contracts, which the vault cannot find out. If it does not, nobody can collect, and the money comes back
+    /// after the expiry.
     bool public immutable oneTimePayments;
+    uint256 private immutable _chainId = block.chainid; // stays, so that secrets still work if the chain ever changes its id
 
     FundsState private _funds;
     uint112 public reserved; // the sum of `left` over all reservations
@@ -176,7 +179,7 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     error TooEarly(uint256 expiry);
     error TooLong(); //                       a reservation may not last longer than `maxTerm`
     error OtherNumber(uint256 next); //       the new node would get this number
-    error NoOneTimePayments(); //             the token does not have EIP-3009
+    error NoOneTimePayments(); //             see `oneTimePayments`
 
     constructor(Settings memory s, address authority, Signers signers_, address forwarder) ERC2771Context(forwarder) {
         if (address(s.token).code.length == 0 || s.period < 60 || s.maxDepth > 32) revert BadSettings();
@@ -193,9 +196,11 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         maxDepth = s.maxDepth;
         pqOnly = s.pqOnly;
         emergencyHash = s.emergencyHash;
-        (bool ok, bytes memory answer) =
-            address(s.token).staticcall(abi.encodeCall(IERC3009.authorizationState, (address(this), 0)));
-        oneTimePayments = ok && answer.length == 32;
+        // A token without these views may answer anything, or use up all gas that it gets, as wrapped ether does.
+        (bool ok, bytes memory used) =
+            address(s.token).staticcall{gas: 100_000}(abi.encodeCall(IERC3009.authorizationState, (address(this), 0)));
+        (bool ok2, bytes memory domain) = address(s.token).staticcall{gas: 100_000}(abi.encodeCall(IERC3009.DOMAIN_SEPARATOR, ()));
+        oneTimePayments = ok && ok2 && used.length == 32 && domain.length == 32 && bytes32(used) == 0 && bytes32(domain) != 0;
         size = 1;
         Stored storage root = _nodes[0];
         root.state = newNodeState(0, s.expiry).withLeft(s.cap, 0, 0);
@@ -292,7 +297,7 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
 
     /// @param next The number that the new node has to get, which is `size`. If another node was added first, it reverts. 0 means
     /// any number. Whoever signs this together with calls that name the new node needs it: they would change another node.
-    /// @param stopHash `_hashOf(STOP, p, secret)` of the secret that stops the new node.
+    /// @param stopHash `_stopHashOf(p, secret)` of the secret that stops the new node.
     function addNode(
         uint32 by,
         uint32 p,
@@ -364,7 +369,7 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         emit AuthoritySet(v, authority, classical);
     }
 
-    /// @param stopHash `_hashOf(STOP, p, secret)`, where `p` is the parent of `v`.
+    /// @param stopHash `_stopHashOf(p, secret)`, where `p` is the parent of `v`. For the root, `_hashOf(STOP, secret)`.
     function setStopHash(uint32 by, uint32 v, bytes32 stopHash) external nonReentrantView onlyAuthority(by) {
         _requireMayChange(by, v);
         _nodes[v].stopHash = stopHash;
@@ -389,12 +394,15 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         _stopNode(v, false);
     }
 
+    /// @param amount `type(uint112).max` means all free money, also if that is nothing. Any other amount is refused if less is free,
+    /// and an agent that pays first can cause that. What it reserves first is not free either, so stop it in the same request.
     function withdraw(address to, uint112 amount) external nonReentrant onlyAuthority(0) {
-        _withdraw(to, amount);
-        emit Withdrawn(to, amount);
+        uint256 a = amount == type(uint112).max ? _allFree() : amount;
+        _withdraw(to, a);
+        emit Withdrawn(to, a);
     }
 
-    /// @notice For tokens of another kind that somebody sent to the vault.
+    /// @notice For other ERC-20 tokens that somebody sent to the vault.
     /// @dev A token can have a second address. So it is not enough to compare addresses: the vault's own money has to stay.
     function withdrawOtherToken(IERC20 other, address to, uint256 amount) external nonReentrant onlyAuthority(0) {
         uint256 before = token.balanceOf(address(this));
@@ -429,7 +437,7 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     function stopWithSecret(uint256 v, bytes32 secret) external nonReentrantView {
         NodeState s = _nodes[v].state;
         if (!s.exists()) revert NoSuchNode(v);
-        if (_hashOf(STOP, s.parent(), secret) != _nodes[v].stopHash) revert BadSecret();
+        if ((v == 0 ? _hashOf(STOP, secret) : _stopHashOf(s.parent(), secret)) != _nodes[v].stopHash) revert BadSecret();
         _stopNode(v, true);
     }
 
@@ -437,13 +445,14 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     /// and when the chain's signature checks are switched off. Reservations stay as they are. Afterwards everybody knows the
     /// secret, and can send later deposits to the same address. So nobody should pay into the vault any more.
     function emergencyWithdraw(bytes32 secret) external nonReentrant {
-        if (_hashOf(EMERGENCY, 0, secret) != emergencyHash) revert BadSecret();
-        uint256 amount = _funds.free();
+        if (_hashOf(EMERGENCY, secret) != emergencyHash) revert BadSecret();
+        uint256 amount = _allFree();
         _withdraw(emergencyAddress, amount);
         emit EmergencyWithdrawal(amount);
     }
 
-    /// @notice Claim a stream up to link `link` of chain `chain`. The money goes to the payee, whoever calls.
+    /// @notice Claim a stream up to link `link` of chain `chain`. The money goes to the payee, whoever calls. For many of them there is
+    /// `tryMulticall`: somebody else may have sent one of the claims before.
     function claim(bytes32 id, uint256 chain, uint256 link, bytes32 value, bytes32[] calldata path)
         external
         nonReentrant
@@ -504,7 +513,7 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         if (signature.length != 96) return 0xffffffff;
         (bytes32 tag, bytes32 id, bytes32 secret) = abi.decode(signature, (bytes32, bytes32, bytes32));
         Reservation memory r = _reservations[id];
-        bool good = tag == "LEASH" && r.kind == Kind.OneTime && r.left != 0 && _hashOf(PAYMENT, 0, secret) == r.commitment
+        bool good = tag == "LEASH" && r.kind == Kind.OneTime && r.left != 0 && _hashOf(PAYMENT, secret) == r.commitment
             && hash == _digest(id, r);
         return good ? IERC1271.isValidSignature.selector : bytes4(0xffffffff);
     }
@@ -521,11 +530,16 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         );
     }
 
-    /// @dev The hash of a secret says what the secret is for, so that a hash that somebody copied from elsewhere does not fit. For a
-    /// node, `place` is its parent. Only the parent of a node and the nodes above it can choose its hash, and all of them can stop it
-    /// anyway (`copied_hash_gives_no_power`). Otherwise `place` is 0.
-    function _hashOf(bytes32 purpose, uint256 place, bytes32 secret) private pure returns (bytes32) {
-        return keccak256(abi.encode(purpose, place, secret));
+    /// @dev The hash of a secret says what the secret is for, so that a hash that somebody copied from elsewhere does not fit.
+    function _hashOf(bytes32 purpose, bytes32 secret) private pure returns (bytes32) {
+        return keccak256(abi.encode(purpose, secret));
+    }
+
+    /// @dev For the secret that stops a child of `p`. Only `p` and the nodes above it can choose this hash, and all of them can stop the
+    /// child anyway (`copied_hash_gives_no_power`). The hash for the root cannot contain the address of the vault, because the
+    /// address depends on all settings.
+    function _stopHashOf(uint256 p, bytes32 secret) private view returns (bytes32) {
+        return keccak256(abi.encode(STOP, _chainId, address(this), p, secret));
     }
 
     // ------------------------------------------------------------------ views
@@ -643,7 +657,8 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         }
     }
 
-    /// @dev `refund`: the exact reverse of `_charge` (`refund_is_exact`). It cannot fail.
+    /// @dev `refund`: the reverse of `_charge`. The counters fit together afterwards, also if limits changed meanwhile
+    /// (`refund_consistent`). It cannot fail.
     function _refund(uint256 v, uint256 a, uint256 e) private {
         while (a != 0) {
             NodeState s = _nodes[v].state;
@@ -657,8 +672,8 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         }
     }
 
-    /// @dev `replaceChildFloor`: the floors of the children of `p` now add up to `sum`. The counter is first brought into this epoch,
-    /// so a floor that is given up can be spent by others only from the next epoch on.
+    /// @dev `replaceChildFloor`: the floors of the children of `p` now add up to `sum`. The counter is first brought into this epoch
+    /// with the old sum. So after a stop, others can spend the floor only from the next epoch on.
     function _setChildFloors(uint256 p, uint256 sum, uint256 e) private {
         _nodes[p].state = _inEpoch(p, _nodes[p].state, e);
         _nodes[p].limits.childFloors = sum.toUint80();
@@ -760,6 +775,12 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         }
         _nodes[v].state = s.withStopped();
         emit NodeStopped(v, bySecret);
+    }
+
+    /// @dev All free money that is really there. It is less only if the issuer of the token destroyed some of it. What is left would
+    /// otherwise be out of reach of the emergency secret. It then takes all of it, also what reservations would need.
+    function _allFree() private view returns (uint256) {
+        return Math.min(_funds.free(), token.balanceOf(address(this)));
     }
 
     /// @dev Works even after the root was stopped or has expired.

@@ -91,22 +91,23 @@ theorem Inv.pay {w : State} {e now v a : Nat} {f : Nat → Node} (h : Inv w e) (
     show total f w.tree.size (fun c => addAt w.own v e a c x) u ≤ _
     rw [hpast u x hx]; exact h.past u x hun
 
-theorem Inv.reserve {w : State} {e now v payee a expiry : Nat} {f : Nat → Node} (h : Inv w e)
+theorem Inv.reserve {w : State} {e now v payee a expiry : Nat} {one : Bool} {f : Nat → Node} (h : Inv w e)
     (hv : v < w.tree.size) (ha : a ≤ w.tree.free)
     (hstop : ∀ u, under w.tree.node u v = true → (w.tree.node u).stopped = false)
     (hf : charge (w.tree.fundsAt e) e w.tree.node v a = some f) :
     let t : Tree := { w.tree with
       node := f, free := w.tree.free - a, funds := w.tree.fundsAt e, fundsEpoch := e
       reservationCount := w.tree.reservationCount + 1
-      reservation := upd w.tree.reservation w.tree.reservationCount { node := v, payee := payee, epoch := e, left := a, expiry := expiry } }
+      reservation := upd w.tree.reservation w.tree.reservationCount
+        { node := v, payee := payee, epoch := e, left := a, expiry := expiry, oneTime := one } }
     Inv { tree := t, own := addAt w.own v e a, peak := w.peakAfter e t, stoppedAt := w.stoppedAt,
           balance := w.balance, time := now } e := by
   intro t
   obtain ⟨hs, hsp, hu, hpast, htot⟩ := h.spend hv hstop hf
   have hold : ∀ i, i < w.tree.reservationCount → t.reservation i = w.tree.reservation i := fun i hi =>
     upd_other _ _ (by omega)
-  have hnew : t.reservation w.tree.reservationCount = { node := v, payee := payee, epoch := e, left := a, expiry := expiry } :=
-    upd_same _ _ _
+  have hnew : t.reservation w.tree.reservationCount
+      = { node := v, payee := payee, epoch := e, left := a, expiry := expiry, oneTime := one } := upd_same _ _ _
   refine h.build (t := t) hs hsp ?_ (Nat.le_refl _) (fun u _ => hu u) ?_
   · have h1 := h.money.funds
     have h2 := h.money.balance

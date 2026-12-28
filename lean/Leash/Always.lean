@@ -171,7 +171,7 @@ theorem Inv.step {w : State} {e now : Nat} {op : Op} {t : Tree} (h : Inv w e)
     rw [he] at hf ht
     subst ht
     exact h.pay h1 h3 (fun u hu => active_notStopped h.shape.order h1 h4 hu) hf
-  | reserve v payee a expiry =>
+  | reserve v payee a expiry one =>
     simp only [Tree.step] at hs
     split at hs
     · split at hs
@@ -189,7 +189,7 @@ theorem Inv.step {w : State} {e now : Nat} {op : Op} {t : Tree} (h : Inv w e)
     split at hs
     · rename_i hc
       simp only [Option.some.injEq] at hs
-      subst hs; exact h.claim hc.1 hc.2.2
+      subst hs; exact h.claim hc.1 hc.2.2.1
     · cases hs
   | release i agreed =>
     simp only [Tree.step, he] at hs

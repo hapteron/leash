@@ -34,20 +34,22 @@ theorem outflow_covered {w w' : State} (hw : Reachable w) {now : Nat} {op : Op}
     · cases hst
   | pay v m a => have := (spend_some hst).1.2.2.1; simp only [Op.outflow]; omega
   | claim i q =>
-    obtain ⟨⟨hi, _, hq⟩, _⟩ := step_claim_some hst
+    obtain ⟨⟨hi, _, hq, _⟩, _⟩ := step_claim_some hst
     have := le_sum (fun j => (w.tree.reservation j).left) hi
     simp only [Op.outflow]; omega
   | deposit _ | addNode _ _ _ _ _ _ | setLimits _ _ _ _ _ | setAuthority _ _ _ | restrictPayees _ _ _
-  | allowPayee _ _ _ _ | stopNode _ _ | stopWithSecret _ | reserve _ _ _ _ | release _ _ => exact Nat.zero_le _
+  | allowPayee _ _ _ _ | stopNode _ _ | stopWithSecret _ | reserve _ _ _ _ _ | release _ _ => exact Nat.zero_le _
 
 /-! ### Reservations belong to the payee until they are released -/
 
-/-- **A reservation can always be claimed.** Stopped nodes, expiries, empty budgets and withdrawals do not matter: what
-is left in a reservation is there for the payee. -/
+/-- **What is reserved is there for the payee.** Stopped nodes, empty budgets and withdrawals do not matter. A stream can be claimed as
+long as nobody has released it, also after it has expired. A one-time payment can be collected until it expires, and only in whole. -/
 theorem reservation_always_pays {w : State} {now i q : Nat} (ht : w.time ≤ now) (hi : i < w.tree.reservationCount)
-    (hq : 0 < q) (hl : q ≤ (w.tree.reservation i).left) : ∃ w', w.next now (.claim i q) = some w' := by
-  unfold State.next
-  simp only [ht, ite_true, Tree.step, hi, hq, hl, and_self]
+    (hq : 0 < q) (hl : q ≤ (w.tree.reservation i).left)
+    (h1 : (w.tree.reservation i).oneTime = true → q = (w.tree.reservation i).left ∧ now < (w.tree.reservation i).expiry) :
+    ∃ w', w.next now (.claim i q) = some w' := by
+  unfold State.next Tree.step
+  simp only [ht, ite_true, ite_eq_left (And.intro hi (And.intro hq (And.intro hl h1)))]
   exact ⟨_, rfl⟩
 
 /-- **Nobody else can change a reservation.** Only a claim on it or its release changes it; no signature of the
@@ -70,7 +72,7 @@ theorem reservation_is_safe {t t' : Tree} {now i : Nat} {op : Op} (h : t.step no
   | pay v m a =>
     have := spend_rest h
     exact ⟨by rw [this.2.2.1]; exact hi, by rw [this.2.2.2.1]⟩
-  | reserve v m a expiry =>
+  | reserve v m a expiry one =>
     obtain ⟨t1, _, ht⟩ := step_reserve_some h
     subst ht
     exact ⟨Nat.lt_succ_of_lt hi, upd_other _ _ (by omega)⟩
@@ -84,6 +86,66 @@ theorem reservation_is_safe {t t' : Tree} {now i : Nat} {op : Op} (h : t.step no
     subst ht
     have hij : i ≠ j := fun hh => h2 ok (by rw [hh])
     exact ⟨hi, upd_other _ _ hij⟩
+
+/-- What payees receive from reservation `i` with this request. -/
+def Op.claimed (i : Nat) : Op → Nat
+  | .claim j q => if j = i then q else 0
+  | _ => 0
+
+theorem claimed_step {t t' : Tree} {now i : Nat} {op : Op} (h : t.step now op = some t') (hi : i < t.reservationCount) :
+    i < t'.reservationCount ∧ op.claimed i + (t'.reservation i).left ≤ (t.reservation i).left := by
+  by_cases h1 : ∃ q, op = .claim i q
+  · obtain ⟨q, rfl⟩ := h1
+    obtain ⟨hc, ht⟩ := step_claim_some h
+    subst ht; simp [Op.claimed]; omega
+  · by_cases h2 : ∃ ok, op = .release i ok
+    · obtain ⟨ok, rfl⟩ := h2
+      obtain ⟨_, ht⟩ := step_release_some h
+      subst ht; simp [Op.claimed]; omega
+    · have := reservation_is_safe h hi (fun q hq => h1 ⟨q, hq⟩) (fun ok hk => h2 ⟨ok, hk⟩)
+      refine ⟨this.1, ?_⟩
+      rw [this.2]
+      have : op.claimed i = 0 := by
+        cases op with
+        | claim j q => simp only [Op.claimed]; rw [ite_eq_right]; intro hj; subst hj; exact h1 ⟨q, rfl⟩
+        | _ => rfl
+      omega
+
+/-- **Nobody receives more than was reserved**, over any time. -/
+theorem never_more_than_reserved {w w' : State} {ops : List (Nat × Op)} (hr : Run w ops w') {i : Nat}
+    (hi : i < w.tree.reservationCount) :
+    (ops.map fun p => p.2.claimed i).sum + (w'.tree.reservation i).left ≤ (w.tree.reservation i).left := by
+  induction hr with
+  | nil => simp
+  | cons hn _ ih =>
+    obtain ⟨_, t, hs, rfl⟩ := next_some hn
+    have h1 := claimed_step hs hi
+    have h2 := ih h1.1
+    simp only [List.map_cons, List.sum_cons]
+    simp only at h2
+    omega
+
+/-- **How free money leaves**: by a withdrawal, a payment or a reservation, and in no other way. The emergency withdrawal of the contract is a
+withdrawal of everything that is free. -/
+theorem free_falls_only_by {t t' : Tree} {now : Nat} {op : Op} (h : t.step now op = some t') (hlt : t'.free < t.free) :
+    (∃ a, op = .withdraw a) ∨ (∃ v m a, op = .pay v m a) ∨ (∃ v m a x one, op = .reserve v m a x one) := by
+  cases op with
+  | withdraw a => exact Or.inl ⟨a, rfl⟩
+  | pay v m a => exact Or.inr (Or.inl ⟨v, m, a, rfl⟩)
+  | reserve v m a x one => exact Or.inr (Or.inr ⟨v, m, a, x, one, rfl⟩)
+  | deposit a => simp only [Tree.step] at h; cases h; simp at hlt; omega
+  | addNode s p c f x cl => obtain ⟨_, g, _, ht⟩ := addNode_some h; subst ht; exact absurd hlt (Nat.lt_irrefl _)
+  | setLimits s v c f x =>
+    by_cases h0 : v = 0
+    · subst h0; obtain ⟨_, _, _, ht⟩ := setLimits_root_some h; subst ht; exact absurd hlt (Nat.lt_irrefl _)
+    · obtain ⟨_, g, r, _, _, ht⟩ := setLimits_some h0 h; subst ht; exact absurd hlt (Nat.lt_irrefl _)
+  | setAuthority s v cl => obtain ⟨_, _, _, _, ht⟩ := (step_flag_some h).1 _ _ _ rfl; subst ht; exact absurd hlt (Nat.lt_irrefl _)
+  | restrictPayees s v on => obtain ⟨_, _, _, ht⟩ := (step_flag_some h).2.1 _ _ _ rfl; subst ht; exact absurd hlt (Nat.lt_irrefl _)
+  | allowPayee s v m b => obtain ⟨_, _, _, ht⟩ := (step_flag_some h).2.2 _ _ _ _ rfl; subst ht; exact absurd hlt (Nat.lt_irrefl _)
+  | stopNode s v => obtain ⟨_, ht⟩ := step_stopNode_some h; subst ht; exact absurd hlt (Nat.lt_irrefl _)
+  | stopWithSecret v => obtain ⟨_, ht⟩ := step_stopWithSecret_some h; subst ht; exact absurd hlt (Nat.lt_irrefl _)
+  | claim i q => obtain ⟨_, ht⟩ := step_claim_some h; subst ht; exact absurd hlt (Nat.lt_irrefl _)
+  | release i b => obtain ⟨_, ht⟩ := step_release_some h; subst ht; simp only at hlt; omega
 
 /-- Before it expires, a reservation is released only with the payee's agreement. -/
 theorem no_early_release {t t' : Tree} {now i : Nat} {ok : Bool} (h : t.step now (.release i ok) = some t')
@@ -113,10 +175,11 @@ theorem Consistent.unique {f g : Nat → Node} {n e : Nat} {own stoppedAt : Nat 
     have := ih (n - c) (by omega) hc rfl
     simp [childCost, stoppedBefore, hstop c, Node.cost, hfl c, this]
 
-/-- **A reservation that is given back leaves no trace.** Make a reservation and release it unused in the same
-epoch, and every counter, the free money and what every node can spend are as before. -/
-theorem refund_is_exact {w w1 w2 : State} (hw : Reachable w) {now now' v payee a expiry : Nat} {ok : Bool}
-    (h1 : w.next now (.reserve v payee a expiry) = some w1)
+/-- **A reservation that is given back leaves no trace.** Make a reservation and release it unused in the same epoch, with nothing in
+between, and every counter, the free money and what every node can spend are as before. If other requests came in between, the counters
+still fit together (`refund_consistent`). -/
+theorem refund_is_exact {w w1 w2 : State} (hw : Reachable w) {now now' v payee a expiry : Nat} {ok one : Bool}
+    (h1 : w.next now (.reserve v payee a expiry one) = some w1)
     (h2 : w1.next now' (.release w.tree.reservationCount ok) = some w2)
     (he : w.tree.epochAt now' = w.tree.epochAt now) :
     (∀ u, u < w.tree.size → use w2.tree.node (w.tree.epochAt now) u = use w.tree.node (w.tree.epochAt now) u)
@@ -139,7 +202,7 @@ theorem refund_is_exact {w w1 w2 : State} (hw : Reachable w) {now now' v payee a
   have hep1 : w1.tree.epochAt now' = w.tree.epochAt now := by rw [hw1eq]; exact hper
   have hi2 := hw2.inv (e := w.tree.epochAt now) (by rw [e2, hep1]; exact Nat.le_refl _)
   have hres : w1.tree.reservation w.tree.reservationCount
-      = { node := v, payee := payee, epoch := w.tree.epochAt now, left := a, expiry := expiry } := by
+      = { node := v, payee := payee, epoch := w.tree.epochAt now, left := a, expiry := expiry, oneTime := one } := by
     rw [hw1eq]; simp only [ht1]; exact upd_same _ _ _
   have cfg1 : ∀ u, (t1.node u).config = (w.tree.node u).config := fun u => by
     rw [ht1]; exact spend_config hsp u
@@ -171,7 +234,7 @@ theorem refund_is_exact {w w1 w2 : State} (hw : Reachable w) {now now' v payee a
       (fun c => config_stopped (cfg c)) hi.spent.consistent b2' hu
   have hc2 : w2.tree.free = w.tree.free := by
     obtain ⟨_, ht⟩ := step_release_some hs2'
-    have h3 : t1.reservation w.tree.reservationCount = { node := v, payee := payee, epoch := w.tree.epochAt now, left := a, expiry := expiry } := by
+    have h3 : t1.reservation w.tree.reservationCount = { node := v, payee := payee, epoch := w.tree.epochAt now, left := a, expiry := expiry, oneTime := one } := by
       rw [ht1]; exact upd_same _ _ _
     have h4 : t1.free = w.tree.free - a := by rw [ht1, hs1eq]
     rw [hw2eq]

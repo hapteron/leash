@@ -25,7 +25,7 @@ open Leash
 #trust Reachable.inv charge_consistent refund_consistent
 -- caps and losses
 #trust cap_holds cap_holds_fixed loss_over_time loss_in_window containment
-#trust quantum_containment pq_only_exposure
+#trust loss_at_risk quantum_containment pq_only_loses_nothing
 -- floors
 #trust charge_iff pay_iff floor_pays floor_cannot_be_taken
 -- stopping
@@ -33,6 +33,10 @@ open Leash
 #trust stop_frees_nothing_this_epoch stop_secret_only_stops
 -- money
 #trust solvent outflow_covered reservation_always_pays reservation_is_safe no_early_release refund_is_exact reserve_term
+#trust never_more_than_reserved free_falls_only_by
+-- what has to be possible, and what a request does
+#trust owner_can_always_withdraw release_always_works setLimits_iff limits_can_always_be_lowered addNode_iff
+#trust addNode_does setLimits_does setAuthority_does restrictPayees_does allowPayee_does reserve_does
 -- order
 #trust order_does_not_matter
 -- how the contract computes a payment, and what it stores

@@ -12,6 +12,11 @@ contract Runner is BudgetModel {
         _step();
     }
 
+    function end() external {
+        require(msg.sender == address(this));
+        _end();
+    }
+
     function go(uint256 s, Config calldata k, uint256 steps) external {
         vm.warp(1_800_000_000 + s % 1_000_000);
         seed = s;
@@ -25,6 +30,7 @@ contract Runner is BudgetModel {
                 }
             }
         }
+        this.end();
     }
 
     function count(string calldata name) external view returns (uint256, uint256) {

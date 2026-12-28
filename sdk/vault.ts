@@ -41,7 +41,7 @@ export type Settings = {
   pqOnly: boolean
   cap: bigint
   expiry: number
-  /** `stopHashOf(0, secret)` */
+  /** `rootStopHashOf(secret)` */
   stopHash: Hex
   /** `emergencyHashOf(secret)`, with another secret */
   emergencyHash: Hex
@@ -170,7 +170,7 @@ export class Vault implements VaultId {
   }
 
   tree(): Promise<Tree> {
-    return readTree(this.reader, this.address)
+    return readTree(this.reader, this)
   }
 
   /** How many nodes there are, which is also the number that the next one gets. */

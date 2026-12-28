@@ -34,7 +34,7 @@ contract TestDollar is ERC20("Test Dollar", "TUSD"), EIP712("Test Dollar", "1") 
         uint256 validBefore,
         bytes32 nonce,
         bytes memory signature
-    ) external {
+    ) public virtual {
         require(block.timestamp > validAfter, "authorization is not yet valid");
         require(block.timestamp < validBefore, "authorization is expired");
         require(!authorizationState[from][nonce], "authorization is used");
