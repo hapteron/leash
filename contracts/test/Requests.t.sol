@@ -419,7 +419,7 @@ contract RequestsTest is LeashTest {
     // ---------------------------------------------------------------- one signature for many agents
 
     /// @dev `n` agents that share one key, as the agents of one program do.
-    function _agentsWithOneKey(uint256 n) private returns (Key memory k, uint256 first) {
+    function _agentsWithSameKey(uint256 n) private returns (Key memory k, uint256 first) {
         k = Key(false, 777);
         first = vault.size();
         for (uint256 i; i < n; ++i) {
@@ -431,7 +431,7 @@ contract RequestsTest is LeashTest {
     /// forge-config: default.fuzz.runs = 24
     function testFuzz_one_signature_for_many_agents(uint256 n) public {
         n = bound(n, 1, 20);
-        (Key memory k, uint256 first) = _agentsWithOneKey(n);
+        (Key memory k, uint256 first) = _agentsWithSameKey(n);
         bytes[] memory calls = new bytes[](n);
         uint256 total;
         for (uint256 i; i < n; ++i) {
@@ -447,7 +447,7 @@ contract RequestsTest is LeashTest {
     }
 
     function test_a_call_that_fails_does_not_stop_the_others() public {
-        (Key memory k, uint256 first) = _agentsWithOneKey(3);
+        (Key memory k, uint256 first) = _agentsWithSameKey(3);
         bytes[] memory calls = new bytes[](5);
         calls[0] = _payFrom(first, 1e6);
         calls[1] = abi.encodeCall(vault.multicall, (_two(_payFrom(first + 1, 9e6), _payFrom(first + 1, 2e6)))); // more than it may
@@ -482,7 +482,7 @@ contract RequestsTest is LeashTest {
     /// @dev However much gas a transaction has, it either fails as a whole or gives every call as much as `gasEach` says.
     /// `gasEach` is as small as possible here, for calls straight from the account and for signed requests.
     function test_too_little_gas_skips_nothing() public {
-        (Key memory k, uint256 first) = _agentsWithOneKey(2);
+        (Key memory k, uint256 first) = _agentsWithSameKey(2);
         bytes[] memory many = new bytes[](8);
         for (uint160 i; i < 8; ++i) {
             many[i] = abi.encodeCall(Leash.pay, (uint40(first + 1), i == 0 ? SHOP : address(0xbeef00 + i), 1e5));
@@ -527,7 +527,7 @@ contract RequestsTest is LeashTest {
 
     /// @dev To copy a long call costs much more than the 1,000 gas of tolerance, so it has to happen before the gas is checked.
     function test_a_long_call_gets_its_gas_too() public {
-        _agentsWithOneKey(1);
+        _agentsWithSameKey(1);
         (uint256 tooLittle, uint256 enough) = (20_000, 1_000_000);
         while (enough - tooLittle > 1) {
             uint256 middle = (tooLittle + enough) / 2;

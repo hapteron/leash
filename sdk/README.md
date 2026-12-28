@@ -187,6 +187,23 @@ words what it does, for a person who has to approve it.
 A shop that accepts x402 with the scheme `exact` gets a payment in the usual format. Only the signature is different: it contains
 a secret that is good for this payment only, and the vault confirms it. The agent first reserves the money on the chain.
 
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant S as Shop
+    participant T as Token
+    participant V as Vault
+    A->>S: request
+    S->>A: status 402, with the price
+    A->>V: reserve the money, with a signature
+    A->>S: request again, with the payment in a header
+    S->>T: transferWithAuthorization
+    T->>V: is this payment right? (ERC-1271)
+    V->>T: yes
+    T->>S: the money
+    S->>A: what was bought
+```
+
 ```ts
 import {
   canCollect, chooseRequirement, collectArgs, createPaymentPayload, fromHeader, toHeader, type PaymentPayload, type PaymentRequired,
@@ -221,6 +238,22 @@ it has to accept such signatures too.
 
 For many small payments to the same seller, such as one for each answer of a service, the agent reserves money for a stream.
 Both sides sign at the beginning. After that, a payment is one hash, and there is one transaction at the end.
+
+```mermaid
+sequenceDiagram
+    participant B as Buyer
+    participant S as Seller
+    participant V as Vault
+    B->>V: reserve the money, with a signature
+    B->>S: request, signed
+    S->>B: reply, signed
+    B->>S: begin, signed
+    loop for every unit
+        B->>S: one hash
+        S->>B: one answer
+    end
+    S->>V: claim all of it, with the last hash
+```
 
 ```ts
 import { Buyer, Seller } from 'leash'

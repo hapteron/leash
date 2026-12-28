@@ -13,6 +13,18 @@ never change: there is no proxy, no administrator and no upgrade.
 
 As much as possible comes from OpenZeppelin Contracts 5.6.1, which is used unchanged.
 
+```mermaid
+flowchart LR
+    anybody([anybody]) -->|signed request| forwarder[Forwarder]
+    forwarder -->|is the signature right?| account[account of a key]
+    account -->|is it right?| precompiles[precompiles of X Layer]
+    signers[Signers] -.->|makes| account
+    forwarder -->|calls for the key| vault[Leash, one vault]
+    holder([wallet or contract]) -->|calls for itself| vault
+    factory[LeashFactory] -.->|makes| vault
+    vault -->|pays| payee([payee])
+```
+
 ## Budgets
 
 Every agent is a node of a tree, and node 0 is the owner. Budgets are counted per epoch, for example per day. Each node has two
