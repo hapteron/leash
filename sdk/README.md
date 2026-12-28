@@ -188,6 +188,7 @@ A shop that accepts x402 with the scheme `exact` gets a payment in the usual for
 a secret that is good for this payment only, and the vault confirms it. The agent first reserves the money on the chain.
 
 ```mermaid
+%%{init: {"sequence": {"mirrorActors": false}}}%%
 sequenceDiagram
     participant A as Agent
     participant S as Shop
@@ -240,6 +241,7 @@ For many small payments to the same seller, such as one for each answer of a ser
 Both sides sign at the beginning. After that, a payment is one hash, and there is one transaction at the end.
 
 ```mermaid
+%%{init: {"sequence": {"mirrorActors": false}}}%%
 sequenceDiagram
     participant B as Buyer
     participant S as Seller

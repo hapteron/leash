@@ -1,4 +1,4 @@
-![Leash: budgets for AI agents, with post-quantum keys. The word is written as one strand of seaweed that holds to a rock.](.github/images/header.webp)
+![Leash: budgets for AI agents, with post-quantum keys. The word is written as one strand of seaweed that holds to a rock.](.github/images/header.svg)
 
 LEASH sets budgets for AI agents that pay on their own. An owner puts stablecoins into a vault and gives every agent a limit for
 each day, and an agent can give a part of its budget to other agents below it. A contract for X Layer, a layer 2 of Ethereum that can
@@ -22,16 +22,6 @@ An agent can also be guaranteed a part of the budget above it, which the others 
 ## How a payment is made
 
 ![1. The agent signs with a post-quantum key or an ordinary wallet. 2. Anybody sends the request and pays the gas, but cannot change anything. 3. The contracts check the signature, the payee and every limit above. 4. The shop is paid in stablecoins, directly or as an x402 payment.](.github/images/way.webp)
-
-```typescript
-// 10 dollars a day, and 2 of them are guaranteed
-const limits = { cap: 10_000_000n, floor: 2_000_000n, expiry: now + 30 * day }
-const draft = vault.draft(0).addNode(0, limits, agent.authority, hashOf(agentSecret), node)
-await vault.send(owner, draft)
-
-await vault.send(agent, vault.draft(node).pay(shop, 250_000n)) // 0.25 dollars
-await vault.send(agent, vault.draft(node).pay(shop, 10_000_000n)) // refused: OverCap 1
-```
 
 Keys come from [Hapteron](https://github.com/hapteron/hapteron) and can be kept in another process. Agents can pay shops that accept
 [x402](https://www.x402.org), if the token and the service that collects for the shop accept signatures of contracts (ERC-1271). If
@@ -57,38 +47,47 @@ of them. For 1,048,576 payments, it costs 76,500 gas.
 The picture has as many pixels as this stream has payments, one for each. A pixel is white if the hash of its payment is below the
 brightness of the drawing at this point, and blue if not. The hashes come from this library, for a stream whose id and seed are zero.
 
+## Try it
+
+An owner adds an agent with a limit of 10 dollars a day, 2 of them guaranteed. Then the agent pays:
+
+```typescript
+const limits = { cap: 10_000_000n, floor: 2_000_000n, expiry: now + 30 * day }
+const draft = vault.draft(0).addNode(0, limits, agent.authority, hashOf(agentSecret), node)
+await vault.send(owner, draft)
+
+await vault.send(agent, vault.draft(node).pay(shop, 250_000n)) // 0.25 dollars
+await vault.send(agent, vault.draft(node).pay(shop, 10_000_000n)) // refused: OverCap 1
+```
+
+These commands build everything and start a local chain, on which all examples of the [guide](sdk/README.md) run with real signatures.
+They need Rust, Foundry and Node 24, see [Building and Testing](CONTRIBUTING.md).
+
+```sh
+git clone https://github.com/hapteron/hapteron
+git clone https://github.com/hapteron/leash
+sh hapteron/bindings/build.sh
+(cd hapteron/bindings/typescript && npm install && npm run build)
+(cd leash && npm install && npm run build && npm test)
+```
+
 ## What was checked
 
-| Part | State |
-|---|---|
-| The rules for budgets, reservations and stopping | Proven in [Lean](lean/README.md) |
-| That the contracts follow these rules | Tested with long random runs, but not proven |
-| Signatures, secrets, streams and the SDK | Tested on a local chain with real signatures |
-| Payments on X Layer, with its precompiles and its stablecoins | Not tried yet |
-| Audit by a third party | Not done yet |
+![One seaweed in three strengths of light. Clear, on dark blue: the rules for budgets, reservations and stops are proven. Paler: that the contracts follow these rules is tested, and so are signatures, secrets, streams and the SDK. Almost invisible, on white: payments on X Layer were not tried yet, and an audit by a third party was not done yet.](.github/images/strip.webp)
 
-The contracts may change before the first release. [What Is Guaranteed and What Is Not](contracts/README.md#what-is-guaranteed) has
-the details.
+The rules for budgets, reservations and stops are proven in [Lean](lean/README.md). That the contracts follow these rules is tested with
+long random runs, but not proven. Signatures, secrets, streams and the SDK are tested on a local chain, with real signatures. Nothing
+has run on X Layer yet, neither with its precompiles nor with its stablecoins, and no third party has audited LEASH. The contracts
+may change before the first release. See also [what is guaranteed and what is not](contracts/README.md#what-is-guaranteed).
 
-### How do I use LEASH?
+## Read on
 
-1. [Programming Guide for TypeScript](sdk/README.md)
-1. [One-Time Payments for x402](sdk/README.md#one-time-payments-for-x402)
-1. [Streams of Small Payments](sdk/README.md#streams-of-small-payments)
-1. [Lost and Stolen Keys](sdk/README.md#lost-and-stolen-keys)
-1. [Gas Costs](contracts/README.md#gas-costs)
-
-### How does LEASH work?
-
-1. [Design Overview](contracts/README.md)
-1. [What Is Guaranteed and What Is Not](contracts/README.md#what-is-guaranteed)
-1. [What Was Tested and What Was Not](contracts/README.md#what-was-tested-and-what-was-not)
-1. [Rules and Proofs in Lean](lean/README.md)
-
-### How do I hack on LEASH?
-
-1. [Building and Testing](CONTRIBUTING.md)
-1. [Comparing the Contract with the Rules](CONTRIBUTING.md#comparing-the-contract-with-the-rules)
+| How do I use LEASH? | How does LEASH work? | How do I hack on LEASH? |
+|---|---|---|
+| [Programming guide for TypeScript](sdk/README.md) | [Design overview](contracts/README.md) | [Building and testing](CONTRIBUTING.md) |
+| [One-time payments for x402](sdk/README.md#one-time-payments-for-x402) | [What is guaranteed and what is not](contracts/README.md#what-is-guaranteed) | [Comparing the contract with the rules](CONTRIBUTING.md#comparing-the-contract-with-the-rules) |
+| [Streams of small payments](sdk/README.md#streams-of-small-payments) | [What was tested and what was not](contracts/README.md#what-was-tested-and-what-was-not) | [Measuring the gas costs](contracts/README.md#gas-costs) |
+| [Lost and stolen keys](sdk/README.md#lost-and-stolen-keys) | [Rules and proofs in Lean](lean/README.md) | |
 
 ## About the pictures
 

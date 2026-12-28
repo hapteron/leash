@@ -14,14 +14,14 @@ never change: there is no proxy, no administrator and no upgrade.
 As much as possible comes from OpenZeppelin Contracts 5.6.1, which is used unchanged.
 
 ```mermaid
-flowchart LR
+flowchart TB
     anybody([anybody]) -->|signed request| forwarder[Forwarder]
-    forwarder -->|is the signature right?| account[account of a key]
-    account -->|is it right?| precompiles[precompiles of X Layer]
-    signers[Signers] -.->|makes| account
-    forwarder -->|calls for the key| vault[Leash, one vault]
-    holder([wallet or contract]) -->|calls for itself| vault
+    holder([wallet or contract]) -->|calls for itself| vault[Leash, one vault]
+    signers[Signers] -.->|makes| account[account of a key]
     factory[LeashFactory] -.->|makes| vault
+    forwarder -->|is the signature right?| account
+    forwarder -->|calls for the key| vault
+    account -->|is it right?| precompiles[precompiles of X Layer]
     vault -->|pays| payee([payee])
 ```
 
