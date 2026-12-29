@@ -5,7 +5,7 @@ each day, and an agent can give a part of its budget to other agents below it. A
 check post-quantum signatures, enforces the limits: neither an agent, nor the program it runs in, nor whoever sends its transactions
 can spend more.
 
-LEASH has not been released yet, it is not deployed on any public chain, and no third party has audited it. See
+LEASH has not been released yet. It is on the testnet of X Layer, but not on the mainnet, and no third party has audited it. See
 [what was checked and what was not](#what-was-checked).
 
 ## Every payment stays within every limit above it
@@ -73,12 +73,13 @@ sh hapteron/bindings/build.sh
 
 ## What was checked
 
-![One seaweed in three strengths of light. Clear, on dark blue: the rules for budgets, reservations and stops are proven. Paler: that the contracts follow these rules is tested, and so are signatures, secrets, streams and the SDK. Almost invisible, on white: payments on X Layer were not tried yet, and an audit by a third party was not done yet.](.github/images/strip.webp)
+![One seaweed in four strengths of light. Clear, on dark blue: the rules for budgets, reservations and stops are proven. Paler: that the contracts follow these rules is tested, and so are signatures, secrets, streams and the SDK. Paler still: payments on the testnet of X Layer were tried. Almost invisible, on white: an audit by a third party was not done yet.](.github/images/strip.webp)
 
 The rules for budgets, reservations and stops are proven in [Lean](lean/README.md). That the contracts follow these rules is tested with
-long random runs, but not proven. Signatures, secrets, streams and the SDK are tested on a local chain, with real signatures. Nothing
-has run on X Layer yet, neither with its precompiles nor with its stablecoins, and no third party has audited LEASH. The contracts
-may change before the first release. See also [what is guaranteed and what is not](contracts/README.md#what-is-guaranteed).
+long random runs, but not proven. Signatures, secrets, streams and the SDK are tested on a local chain, with real signatures. On the
+[testnet of X Layer](contracts/README.md#on-the-testnet), payments, streams, stops and withdrawals were tried with its precompiles and
+with test coins. LEASH has not run on the mainnet yet, and no third party has audited it. The contracts may change before the first
+release. See also [what is guaranteed and what is not](contracts/README.md#what-is-guaranteed).
 
 ## Read on
 

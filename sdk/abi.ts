@@ -1457,6 +1457,11 @@ export const leashAbi = [
  },
  {
   "type": "error",
+  "name": "AlreadyExpired",
+  "inputs": []
+ },
+ {
+  "type": "error",
   "name": "AlreadyReserved",
   "inputs": [
    {
@@ -2455,6 +2460,11 @@ export const factoryAbi = [
     "internalType": "address"
    }
   ]
+ },
+ {
+  "type": "error",
+  "name": "AlreadyExpired",
+  "inputs": []
  },
  {
   "type": "error",

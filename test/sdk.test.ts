@@ -28,13 +28,18 @@ import {
   Group,
   HashChains,
   Key,
+  Kind,
   PaymentChecker,
+  Place,
+  REQUESTS,
   Reason,
   Refused,
   RefusedByVault,
-  Remote,
   Seller,
+  SessionError,
+  UnknownOutcome,
   Vault,
+  approve,
   available,
   canCollect,
   chooseRequirement,
@@ -43,21 +48,34 @@ import {
   dataOf,
   explain,
   factoryAbi,
+  findCollection,
   forwarderAbi,
   forwarderOf,
+  fromHeader,
   isPostQuantum,
   isStopSecret,
   leashAbi,
   newSecret,
+  paymentState,
   placeFor,
   possibleLoss,
+  problemWith,
   quantumExposure,
   reservationId,
+  signRequest,
   signersAbi,
   signersOf,
   rootStopHashOf,
+  shapeOf,
   stopHashOf,
+  toHeader,
+  typedRequest,
+  preparedFromJson,
+  requestFromJson,
+  requestToJson,
   wasCollected,
+  withApprovals,
+  type Approval,
   type Delivery,
   type PaymentPayload,
   type PaymentRequired,
@@ -66,6 +84,8 @@ import {
   type Signer,
   type Tree,
 } from '../sdk/index.ts'
+import { Remote as SharedRemote } from 'hapteron/remote'
+import { Remote } from '../sdk/remote.ts'
 import {
   DAY,
   EMERGENCY_ADDRESS,
@@ -94,6 +114,7 @@ import {
   startSession,
   stopSecret,
   vault,
+  walletWith,
 } from './setup.ts'
 
 const text = (x: Delivery | undefined) => new TextDecoder().decode(x!.message)
@@ -396,14 +417,12 @@ test('a request happens once, whoever sends it', async () => {
   const somebody = new Vault(env.factory, vault.address, env.reader, await env.account())
   let taken: SignedRequest | undefined
   /** Just before our transaction arrives, somebody takes the request out of it and sends it first. */
-  const overtaken = new Vault(env.factory, vault.address, env.reader, {
-    ...env.relayer,
-    writeContract: async (call: Parameters<typeof env.relayer.writeContract>[0]) => {
-      if (taken) await somebody.submit(taken)
-      taken = undefined
-      return env.relayer.writeContract({ ...call, gas: 9_000_000n })
-    },
-  } as typeof env.relayer)
+  const relayer = walletWith(async (call) => {
+    if (taken) await somebody.submit(taken)
+    taken = undefined
+    return env.relayer.writeContract({ ...call, gas: 9_000_000n })
+  })
+  const overtaken = new Vault(env.factory, vault.address, env.reader, relayer)
   const before = await balance(SHOP)
 
   const two = await vault.sign(
@@ -461,16 +480,14 @@ test('many drafts go in several transactions, and what happened to each is known
   for (let i = 0; i < 11; i++) large.pay(SHOP, 1n)
   drafts.splice(50, 0, large)
   let sent = 0
-  const interrupted = new Vault(env.factory, vault.address, env.reader, {
-    ...env.relayer,
-    writeContract: async (call: Parameters<typeof env.relayer.writeContract>[0]) => {
-      if (++sent === 3) throw new Error('the connection is gone')
-      return env.relayer.writeContract(call)
-    },
-  } as typeof env.relayer)
+  const relayer = walletWith(async (call) => {
+    if (++sent >= 3) throw new Error('the connection is gone')
+    return env.relayer.writeContract(call)
+  })
+  const interrupted = new Vault(env.factory, vault.address, env.reader, relayer)
   const before = await balance(SHOP)
   const outcomes = await interrupted.sendAll(key, drafts)
-  assert.equal(sent, 3, '50, the large one, and 80')
+  assert.equal(sent, 7, '50, the large one, and 80, which are tried five times')
   assert.ok(outcomes[50]!.receipt)
   assert.equal(outcomes.filter((o) => o.receipt).length, 51)
   assert.equal(outcomes.filter((o) => /connection/.test(String(o.error))).length, 80)
@@ -582,6 +599,23 @@ test(
     )
     assert.equal((await balance(SHOP)) - before, 12n)
 
+    // For others, the same process signs a list of what waits at the same time, and the chain cannot check lists.
+    const [mine, theirs] = [await Remote.open(socket, 'one'), await SharedRemote.open(socket, 'one')]
+    const place = new Place(REQUESTS)
+    const busy = Promise.all(Array.from({ length: 500 }, (_, i) => theirs.prove(place, Kind.MESSAGE, String(i))))
+    const message = { from: account(mine), to: vault.address, value: 0n, gas: 1n, deadline: 1, data: '0x' } as const
+    const signatures = await Promise.all(
+      Array.from({ length: 50 }, (_, i) =>
+        signRequest(signersOf(vault), mine, typedRequest(vault.chainId, forwarderOf(vault), { ...message, nonce: BigInt(i) })),
+      ),
+    )
+    assert.ok(signatures.every((s) => s.length === 2 + 2 * 3309))
+    assert.ok((await busy).some((proof) => proof[0] === 3))
+    await Promise.all([1n, 2n].map((amount) => vault.send(mine, vault.draft(size).pay(SHOP, amount))))
+    assert.equal((await balance(SHOP)) - before, 15n)
+    mine.close()
+    theirs.close()
+
     // For the beginning of a stream, the same key is needed in a second process, which signs for the domain of the vault.
     const key = await Remote.open(socket, 'one')
     await assert.rejects(
@@ -656,12 +690,12 @@ test('an agent and a shop: signatures only to begin, one hash per payment, one c
   const before = await balance(SHOP)
   await seller.claim(vault, chains.id)
   assert.equal((await balance(SHOP)) - before, 100_000n)
-  await refused(seller.claim(vault, chains.id), /^NothingToDo$/)
+  assert.equal(await seller.claim(vault, chains.id), undefined, 'nothing is left to claim')
   await refused(vault.release(chains.id), /^TooEarly/)
   await env.chain.wait(DAY + 1)
   await vault.release(chains.id)
   assert.equal((await vault.reservation(chains.id)).left, 0n)
-  await assert.rejects(seller.claim(vault, chains.id), /no such stream/)
+  assert.equal(await seller.claim(vault, chains.id), undefined)
   seller.removeRecord(chains.id)
   assert.deepEqual(seller.records(), [])
 })
@@ -709,19 +743,31 @@ test('a seller accepts only streams that meet its requirements', async () => {
   await assert.rejects(session.deliver('too late'), /expires soon/)
 })
 
-test('one payment counts once, also in two sessions at the same time', async () => {
+test('one payment counts once, also with two connections at the same time', async () => {
   const shop = postQuantum()
   const chains = await reserveStream(8, 3)
   const seller = new Seller(shop, requirements())
   const [one, two] = [1, 2].map(() => new Buyer(vault, agent, shop.authority, chains, { window: 4 })) as [Buyer, Buyer]
   const [sessionOne, sessionTwo] = await Promise.all([startSession(one, seller), startSession(two, seller)])
-  sessionOne.receive(one.pay()!)
-  sessionTwo.receive(two.pay()!)
+  // Only the one that has begun last goes on.
+  const paid = [one.pay()!, two.pay()!] as const
+  const both = [sessionOne, sessionTwo] as const
+  const isOver = both.map((s, i) => {
+    try {
+      s.receive(paid[i]!)
+      return false
+    } catch (e) {
+      assert.ok(because('BeginAgain')(e))
+      return true
+    }
+  })
+  assert.deepEqual([...isOver].sort(), [false, true])
+  const [session, over] = isOver[0] ? [sessionTwo, sessionOne] : [sessionOne, sessionTwo]
   let delivered = 0
-  for (const session of [sessionOne, sessionTwo, sessionOne, sessionTwo])
-    for (let i = 0; i < 4; i++) delivered += (await session.deliver('x')).length
+  for (let i = 0; i < 8; i++) delivered += (await session.deliver('x')).length
+  await assert.rejects(over.deliver('x'), because('BeginAgain'))
   assert.equal(delivered, 4)
-  assert.equal(sessionTwo.paid, 4)
+  assert.equal(session.paid, 4)
 })
 
 test('a session goes on after the connection broke', async () => {
@@ -740,6 +786,109 @@ test('a session goes on after the connection broke', async () => {
   assert.equal(session.paid, 5)
   for (const x of 'cde') assert.equal(text(buyer.receive((await session.deliver(x))[0]!)), x)
   assert.deepEqual(await session.deliver('f'), [])
+})
+
+const because = (reason: string) => (e: unknown) => e instanceof SessionError && e.reason === reason
+
+test('the seller does not notice that a connection broke, and the buyer begins again', async () => {
+  const shop = postQuantum()
+  const chains = await reserveStream(8, 3)
+  const buyer = new Buyer(vault, agent, shop.authority, chains, { window: 3 })
+  const seller = new Seller(shop, requirements())
+  const old = await startSession(buyer, seller)
+  old.receive(buyer.pay()!)
+
+  // The buyer connects again. Before it has begun, the seller goes on to deliver on the old connection.
+  const { reservation, invitation } = await buyer.request()
+  let session = await seller.accept(vault, { reservation, invitation })
+  for (const x of 'ab') await old.deliver(x) // nobody gets these
+  const opening = await buyer.begin(session.reply)
+  assert.throws(() => session.begin(opening), because('BeginAgain'))
+  await assert.rejects(session.deliver('c'), /has not begun/)
+  await assert.rejects(old.deliver('c'), because('BeginAgain'), 'this connection is over')
+  session = await startSession(buyer, seller)
+  assert.deepEqual([buyer.received, buyer.lost, session.delivered], [2, 2, 2])
+
+  // Now both sides agree on what was delivered, so the stream goes on. Before, each of them could wait for the other for ever.
+  session.receive(buyer.pay()!)
+  for (const x of 'cde') assert.equal(text(buyer.receive((await session.deliver(x))[0]!)), x)
+  const late = buyer.pay()!
+  await startSession(buyer, seller)
+  assert.throws(() => session.receive(late), because('BeginAgain'))
+
+  // Whoever has seen an old request cannot end a session with it, because the buyer has to sign once more.
+  const current = await startSession(buyer, seller)
+  await seller.accept(vault, { reservation, invitation })
+  current.receive(buyer.pay()!)
+  assert.equal((await current.deliver('f')).length, 1)
+})
+
+test('a long stream survives more broken connections than a short one', async () => {
+  const shop = postQuantum()
+  const begin = async (received: number, lost: number) => {
+    const buyer = new Buyer(vault, agent, shop.authority, chains, { window: 4, received, lost })
+    return startSession(
+      buyer,
+      new Seller(shop, requirements(), [[chains.id, { paid: chains.payment(received + 4, true), delivered: received + 4 }]]),
+    )
+  }
+  const chains = await reserveStream(64, 6)
+  await begin(100, 36) // 40 are ten windows, and one more for 100 units
+  await assert.rejects(begin(100, 38), because('TooMuchLost'))
+  await begin(2000, 56)
+  await assert.rejects(begin(2000, 57), because('TooMuchLost'))
+})
+
+test('a seller claims, gives back what is left, and forgets the stream', async () => {
+  const shop = postQuantum()
+  const payee = env.relayer.account.address
+  const seller = new Seller(shop, requirements({ payee }))
+  const before = available(await vault.tree(), 1)
+  const draft = vault.draft(1)
+  const chains = draft.reserveStream({ payee, price: PRICE, expiry: later(), units: 1000 })
+  await send(draft, agent)
+  assert.equal(chains.units, 1000)
+  const buyer = new Buyer(vault, agent, shop.authority, chains, { window: 10 })
+  const session = await startSession(buyer, seller)
+  session.receive(buyer.pay()!)
+  assert.deepEqual(seller.record(chains.id), { paid: chains.payment(10, true), delivered: 0 })
+  assert.ok(await seller.claim(vault, chains.id))
+  assert.equal(await seller.claim(vault, chains.id), undefined, 'all of it was claimed before')
+  assert.equal(available(await vault.tree(), 1), before - 1000n * PRICE, 'the rest is still reserved')
+
+  const elsewhere = new Vault(env.factory, vault.address, env.reader, await env.account())
+  await assert.rejects(seller.end(elsewhere, chains.id), /only the payee/)
+  await seller.end(vault, chains.id)
+  assert.equal(available(await vault.tree(), 1), before - 10n * PRICE)
+  assert.deepEqual([seller.records(), seller.record(chains.id)], [[], undefined])
+  await assert.rejects(startSession(buyer, seller), because('NotFound'))
+
+  // Everything was used. Then a claim that is repeated because its answer was lost is no error either.
+  const all = vault.draft(1)
+  const small = all.reserveStream({ payee, price: PRICE, expiry: later(), units: 5 })
+  await send(all, agent)
+  const second = new Buyer(vault, agent, shop.authority, small, { window: 5 })
+  const other = await startSession(second, seller)
+  other.receive(second.pay()!)
+  assert.ok(await seller.claim(vault, small.id))
+  assert.equal(await seller.claim(vault, small.id), undefined)
+  await seller.end(vault, small.id)
+  assert.deepEqual(seller.records(), [])
+})
+
+test('a stream has at least the units that were asked for, and few more', () => {
+  for (const units of [1, 2, 255, 256, 257, 1000, 90_000, 1_000_001, 2 ** 31 - 1, 2 ** 31]) {
+    const { chainLength, treeHeight } = shapeOf(units)
+    const all = chainLength * 2 ** treeHeight
+    assert.ok(all >= units && all <= units * 1.01 && chainLength <= 256, `${units}: ${chainLength} * 2^${treeHeight}`)
+  }
+  for (const units of [0, -1, 1.5, 2 ** 31 + 1, NaN]) assert.throws(() => shapeOf(units), RangeError)
+})
+
+test('headers are the same as those of other libraries', () => {
+  const value = { url: 'https://shop.example/bücher', text: '日本 ✓', amount: '5' }
+  assert.equal(toHeader(value), Buffer.from(JSON.stringify(value)).toString('base64'))
+  assert.deepEqual(fromHeader(toHeader(value)), value)
 })
 
 test('both sides can stop their programs and go on later', async () => {
@@ -771,7 +920,7 @@ test('both sides can stop their programs and go on later', async () => {
   assert.deepEqual([session.paid, session.delivered], [0, 6])
   // And one that was not running at the end can still claim.
   const last = new Seller(shop, requirements(), seller.records())
-  await refused(last.claim(vault, id), /^NothingToDo$/)
+  assert.equal(await last.claim(vault, id), undefined)
   const mixed = new Seller(shop, requirements(), [[(await reserveStream(8, 3)).id, seller.records()[0]![1]]])
   await assert.rejects(mixed.claim(vault, mixed.records()[0]![0]), /does not belong/)
 })
@@ -898,6 +1047,78 @@ test('an x402 shop is paid with a one-time payment and needs to know nothing abo
   assert.equal(available(tree, 1), 48n * USD)
 })
 
+test('what a shop and an agent can find out about a payment, whoever has collected it', async () => {
+  const asked = {
+    scheme: 'exact',
+    network: `eip155:${vault.chainId}`,
+    amount: '100000',
+    asset: env.usd.address,
+    payTo: SHOP,
+    maxTimeoutSeconds: 60,
+  }
+  const expensive = { ...asked, amount: '5000000' }
+  const draft = vault.draft(1)
+  const make = (amount: bigint, seconds = 60) => {
+    const reserved = draft.reserveOneTimePayment(SHOP, amount, env.chain.now + seconds)
+    const payment = createPaymentPayload(
+      { x402Version: 2, resource: { url: '' }, accepts: [asked] },
+      asked,
+      vault.address,
+      reserved,
+    )
+    return { reserved, payment }
+  }
+  const [cheap, other, unused] = [make(100_000n), make(5n * USD), make(USD)]
+  assert.equal(await problemWith(env.reader, cheap.payment, asked), 'NotConfirmed')
+  assert.equal(await paymentState(vault, cheap.reserved), 'NotReserved')
+  await send(draft, agent)
+  assert.equal(await problemWith(env.reader, cheap.payment, asked), undefined)
+  assert.equal(await problemWith(env.reader, cheap.payment, expensive), 'TooLittle')
+  assert.equal(await problemWith(env.reader, cheap.payment, { ...asked, payTo: EMERGENCY_ADDRESS }), 'WrongPayee')
+  assert.equal(await problemWith(env.reader, {} as PaymentPayload, asked), 'NotAPayment')
+  assert.equal(await paymentState(vault, cheap.reserved), 'Open')
+  const since = await env.reader.getBlockNumber({ cacheTime: 0 })
+  assert.equal(await findCollection(env.reader, cheap.payment, asked, since), undefined)
+
+  // Not the shop, but somebody else collects the payment, many blocks later. The shop finds it.
+  for (let i = 0; i < 120; i++) await env.relayer.sendTransaction({ to: SHOP, value: 0n })
+  const collect = async ({ payment }: typeof cheap) =>
+    env.reader.waitForTransactionReceipt({ hash: await env.usd.write.transferWithAuthorization(collectArgs(payment)) })
+  const [first, second] = [await collect(cheap), await collect(other)]
+  const found = await findCollection(env.reader, cheap.payment, asked, since)
+  assert.equal(found?.transactionHash, first.transactionHash)
+  // A node that is behind says at first that there are no events.
+  let questions = 0
+  const late = createPublicClient({
+    pollingInterval: 1,
+    transport: custom({
+      request: async ({ method, params }) =>
+        method === 'eth_getLogs' && ++questions < 7 ? [] : env.chain.request(method, params ?? []),
+    }),
+  })
+  assert.equal((await findCollection(late, cheap.payment, asked, since))?.transactionHash, first.transactionHash)
+  const quick = createPublicClient({ pollingInterval: 1, transport: custom(env.reader) })
+  await assert.rejects(findCollection(quick, cheap.payment, asked, first.blockNumber + 1n), /not since block/)
+  assert.equal(await problemWith(env.reader, cheap.payment, asked), 'Collected')
+  assert.equal(await paymentState(vault, cheap.reserved), 'Collected')
+
+  // A payment for something cheap does not count for something expensive, or for somebody else.
+  assert.equal(await findCollection(env.reader, cheap.payment, expensive, since), undefined)
+  assert.equal(wasCollected(first, cheap.payment, expensive), false)
+  assert.equal(wasCollected(first, cheap.payment, { ...asked, payTo: EMERGENCY_ADDRESS }), false)
+  // One transaction can collect both. The buyer can say what they want about the amount of the cheap one.
+  const both = { ...first, logs: [...first.logs, ...second.logs] }
+  assert.equal(wasCollected(both, cheap.payment, expensive), false)
+  assert.equal(wasCollected(both, other.payment, expensive), true)
+  assert.equal(wasCollected(both, cheap.payment, asked), true)
+
+  await env.chain.wait(61)
+  assert.equal(await problemWith(env.reader, unused.payment, asked), 'Expired')
+  assert.equal(await paymentState(vault, unused.reserved), 'Expired')
+  await vault.release(unused.reserved.id)
+  assert.equal(await paymentState(vault, unused.reserved), 'Released')
+})
+
 test('some tokens do not fail if a payment is collected again, but it pays only once', async () => {
   const token = await env.deploy('RepeatDollar')
   const usd = getContract({ address: token, abi: env.usd.abi, client: { public: env.reader, wallet: env.relayer } })
@@ -943,6 +1164,31 @@ test('reservations end, and what nobody collected can be spent again', async () 
   await refused(send(long, agent), /^TooLong$/)
 })
 
+test('what nobody could collect any more is not reserved', async () => {
+  const draft = vault.draft(1)
+  draft.reserveOneTimePayment(SHOP, USD, env.chain.now + 60)
+  const signed = await vault.sign(agent, draft)
+  assert.equal(await vault.refusal(signed), undefined)
+  await env.chain.wait(61) // the request comes too late
+  assert.equal(await vault.refusal(signed), 'AlreadyExpired')
+  await refused(send(draft, agent), /^AlreadyExpired$/)
+  await refused(reserveStream(8, 3, await vault.now()), /^AlreadyExpired$/)
+  assert.equal((await vault.tree()).reserved, 0n)
+})
+
+test('a refusal says what is wrong with limits, and names the node that is the reason', async () => {
+  const add = (parent: number, floor: bigint) =>
+    vault.draft(0).addNode(parent, limits(20n, floor), agent.authority, stopHashOf(vault, parent, newSecret()))
+  await send(add(1, 8n), root)
+  await refused(send(vault.draft(0).setLimits(1, limits(6n, 7n)), root), /^BadLimits$/)
+  await refused(send(vault.draft(0).setLimits(1, limits(50n, 7n)), root), /^ChildFloorsTooHigh 1$/)
+  await refused(send(add(1, 3n), root), /^ChildFloorsTooHigh 1$/)
+  await vault.stopWithSecret(1, stopSecret)
+  // Node 2 was not stopped itself.
+  await refused(send(add(2, 0n), root), /^NotActive 1$/)
+  await refused(send(vault.draft(2).stopNode(2), agent), /^NotActive 1$/)
+})
+
 test('with the precompiles switched off, a node can still be stopped and the owner can still withdraw', async () => {
   env.chain.precompiles = false
   try {
@@ -966,6 +1212,144 @@ test('creating the same vault twice finds the first one', async () => {
   assert.equal(await fake.isGenuine(), false)
   const old = classical()
   await refused(Vault.create(env.factory, settings, old.authority, zeroHash, env.reader, env.relayer), /^PostQuantumOnly$/)
+})
+
+test('an agent that has no money for gas gives its requests to a service', async () => {
+  const poor = new Vault(env.factory, vault.address, env.reader)
+  assert.equal(poor.chainId, vault.chainId)
+  await assert.rejects(poor.recordDeposit(), /has no relayer/)
+  assert.equal((await poor.tree()).nodes.length, 2)
+
+  const signed = await poor.sign(agent, [poor.draft(1).pay(SHOP, USD), poor.draft(1).pay(SHOP, 60n * USD)])
+  const before = await balance(SHOP)
+  const waiting = await poor.outcome(signed)
+  // Each part has a reason of its own.
+  assert.match(String(waiting[0]!.error), /UnknownOutcome.*deadline: nobody has submitted it yet$/)
+  assert.match(String(waiting[1]!.error), /UnknownOutcome.*deadline: OverCap 1$/)
+  await vault.submit(requestFromJson(requestToJson(signed))) // this is what the service does
+  const [paid, refused] = await poor.outcome(signed)
+  assert.equal(paid!.receipt?.status, 'success')
+  assert.equal(refused!.refused, 'OverCap')
+  assert.equal((await balance(SHOP)) - before, USD)
+
+  // The service has done nothing. After the deadline, it is certain that nothing will happen.
+  const forgotten = await poor.sign(agent, poor.draft(1).pay(SHOP, USD))
+  assert.ok((await poor.outcome(forgotten))[0]!.error instanceof UnknownOutcome)
+  await env.chain.wait(601)
+  assert.equal((await poor.outcome(forgotten))[0]!.refused, 'Expired')
+  assert.equal((await balance(SHOP)) - before, USD)
+})
+
+test('a service does not trust what others send to it', async () => {
+  const signed = await vault.sign(agent, vault.draft(1).pay(SHOP, 1n))
+  const good = requestToJson(signed)
+  assert.deepEqual(requestFromJson(good), signed)
+  assert.throws(() => preparedFromJson(good), /signed already/)
+  // Whoever checks a request of somebody else has to see that the signature is missing.
+  assert.equal(await vault.refusal({ ...signed, signature: '0x' }), 'BadSignature')
+  const { request, signature, authorities, since } = signed
+  const text = (x: unknown) => JSON.stringify(x, (_, value) => (typeof value === 'bigint' ? `${value}n` : value))
+  const bad = [
+    'null',
+    '{}',
+    '[]',
+    '7',
+    text({ request, signature, since }),
+    text({ request, authorities, since }),
+    text({ ...signed, authorities: '' }),
+    text({ ...signed, authorities: [7] }),
+    text({ ...signed, signature: 'nonsense' }),
+    text({ ...signed, since: 7 }),
+    ...[{ deadline: -1 }, { deadline: 2 ** 50 }, { deadline: 1.5 }, { gas: 7 }, { nonce: 1n << 256n }, { value: '-1n' }].map(
+      (x) => text({ ...signed, request: { ...request, ...x } }),
+    ),
+    ...[{ from: '0x12' }, { to: undefined }, { data: '0x123' }, { data: null }].map((x) =>
+      text({ ...signed, request: { ...request, ...x } }),
+    ),
+  ]
+  for (const json of bad) assert.throws(() => requestFromJson(json), /not a (signed )?request/, json.slice(0, 200))
+  assert.throws(() => requestFromJson(good.slice(1)), SyntaxError)
+  const strange = { signature, authorities, since, request: { ...request, data: '0x12345678' as Hex } }
+  assert.throws(() => requestFromJson(requestToJson(strange)), /a call that this program does not know/)
+  // Calls inside of calls inside of calls. 100 KB of them would take hundreds of milliseconds.
+  const deep = (levels: number): string => {
+    let data = encodeFunctionData({ abi: leashAbi, functionName: 'recordDeposit' })
+    while (levels-- > 1) data = encodeFunctionData({ abi: leashAbi, functionName: 'multicall', args: [[data]] })
+    return requestToJson({ ...signed, request: { ...request, data } })
+  }
+  assert.equal(requestFromJson(deep(8)).request.nonce, request.nonce)
+  assert.throws(() => requestFromJson(deep(9)), /a call that this program does not know/)
+  const questions = [
+    () => vault.refusal(strange),
+    () => vault.submit(strange),
+    () => vault.outcome(strange),
+    () => vault.find(strange),
+  ]
+  for (const ask of questions) await assert.rejects(ask, /a call that this program does not know/)
+})
+
+test('a node that does not exist is an error', async () => {
+  assert.equal((await vault.node(1)).limits.cap, 50n * USD)
+  await refused(vault.node(2), /^NoSuchNode 2$/)
+  assert.equal((await vault.reservation(zeroHash)).kind, 0)
+})
+
+test('the numbers of new nodes are in the receipt', async () => {
+  const draft = vault.draft(0)
+  for (const cap of [1n, 2n]) draft.addNode(0, limits(cap), agent.authority, stopHashOf(vault, 0, newSecret()))
+  const next = await vault.size()
+  const receipt = await vault.send(root, draft)
+  assert.deepEqual(vault.addedNodes(receipt), [next, next + 1])
+  assert.deepEqual(vault.addedNodes(await vault.send(agent, vault.draft(1).pay(SHOP, 1n))), [])
+  // One transaction can carry out requests to several vaults.
+  const other = await newVault(pad('0x0add'))
+  const theirs = await other.send(root, other.draft(0).addNode(0, limits(1n), agent.authority, stopHashOf(other, 0, newSecret())))
+  assert.deepEqual(vault.addedNodes({ ...receipt, logs: [...theirs.logs, ...receipt.logs] }), [next, next + 1])
+})
+
+test('nobody signs a request with a number that was used', async () => {
+  const draft = () => vault.draft(1).pay(SHOP, 1n)
+  const { request } = await vault.sign(agent, draft())
+  await vault.send(agent, draft())
+  await refused(vault.sign(agent, draft(), { nonce: request.nonce }), /^NonceUsed$/)
+})
+
+test('several people approve a request on their own computers', async () => {
+  const people = [postQuantum(), postQuantum(), classical()] as const
+  const [two, any] = [new Group(2, people.slice(0, 2)), new Group(2, people)]
+  const own = await Vault.create(env.factory, { ...settings, pqOnly: false }, two.authority, zeroHash, env.reader, env.relayer)
+  await env.usd.write.mint([own.address, 10n * USD])
+  await own.recordDeposit()
+  await own.send(two, own.draft(0).addNode(0, limits(5n), any.authority, stopHashOf(own, 0, newSecret())))
+
+  // Nobody has a key here. Whether the vault would do it is known before anybody has signed.
+  const payment = () => own.draft(1).pay(SHOP, 2n * USD)
+  const prepared = await own.prepare(any.authority, payment(), { lifetime: 86_400 })
+  assert.equal(await own.refusal(prepared), undefined)
+  assert.equal(await own.refusal(await own.prepare(any.authority, own.draft(1).pay(SHOP, 6n * USD))), 'OverCap 1')
+  assert.equal(await own.refusal(await own.prepare(any.authority, payment(), { nonce: 1n })), 'NonceTooHigh')
+  for (const send of [() => own.submit(prepared as SignedRequest), () => own.outcome(prepared as SignedRequest)])
+    await assert.rejects(send, /nobody has signed/)
+
+  // Two of them get it as a text, on computers without a connection.
+  const { chainId, factory, address } = own
+  const approvals: Approval[] = []
+  for (const person of [people[2], people[0]]) {
+    const received = preparedFromJson(requestToJson(prepared))
+    assert.match(explain({ chainId, factory, address }, received.request, { symbol: 'USD', decimals: 6 }).join(), /pays 2 USD/)
+    approvals.push(JSON.parse(JSON.stringify(await approve({ chainId, factory, address }, person, received))) as Approval)
+  }
+  await assert.rejects(withApprovals(own, any.authority, prepared, approvals.slice(0, 1)), /needs 2 signatures/)
+  const before = await balance(SHOP)
+  const [outcome] = await own.submit(await withApprovals(own, any.authority, prepared, approvals))
+  assert.ok(outcome!.receipt)
+  assert.equal((await balance(SHOP)) - before, 2n * USD)
+
+  // One key alone, and somebody else's signature.
+  const single = await vault.prepare(agent.authority, vault.draft(1).pay(SHOP, 1n))
+  const [mine, foreign] = [await approve(vault, agent, single), await approve(vault, people[0], single)]
+  await assert.rejects(withApprovals(vault, agent.authority, single, [foreign]), /has not signed/)
+  assert.ok((await vault.submit(await withApprovals(vault, agent.authority, single, [foreign, mine])))[0]!.receipt)
 })
 
 test('requests can be read by people', async () => {
@@ -998,6 +1382,25 @@ test('requests can be read by people', async () => {
     `stop node 2 and everything below it, permanently, and stop node 3 from now on only with the secret that has the hash ${zeroHash}`,
   ])
   assert.deepEqual(describe(vault.draft(0).data), ['nothing, but the number of this request is used up'])
+  assert.deepEqual(
+    describe(
+      vault
+        .draft(1)
+        .pay(SHOP, 12_500_000_500_000n)
+        .pay(SHOP, 999n * USD).data,
+    ),
+    ['node 1 pays 12,500,000.5 USDT0 to SHOP', 'node 1 pays 999 USDT0 to SHOP'],
+  )
+  assert.deepEqual(describe(vault.draft(0).setAuthority(0, agent.authority).data, [bytesToHex(agent.authority)]), [
+    `make a post-quantum key (${a}) the owner of the vault, who can withdraw all free money`,
+  ])
+  const whole = { to: vault.address, data: vault.draft(1).pay(SHOP, USD).data, deadline: 1_900_000_000 }
+  const until = 'this can be carried out until 2030-03-17 17:46 UTC'
+  const money = { symbol: 'USDT0', decimals: 6 }
+  assert.deepEqual(explain(vault, whole, money).slice(1), [until])
+  assert.deepEqual(explain(vault, { ...whole, nonce: 5n }, money).slice(1), [
+    `${until}, as number 5 of this account, after all requests with lower numbers`,
+  ])
   const [changed] = describe(vault.draft(0).setAuthority(1, root.authority).data)
   assert.ok(isAddressEqual(changed!.replace('give node 1 to the account ', '') as Address, r!))
   assert.deepEqual(describe('0x12345678'), ['something that this program does not know: 0x12345678'])

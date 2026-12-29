@@ -36,8 +36,9 @@ limits:
   than its own floor. What a node guarantees to its children it cannot spend itself.
 
 A child counts against its parent for its floor or for what it has spent, whichever is more. A payment is accepted if the node and
-all nodes above it are active (neither stopped nor expired), allow the payee and stay within their caps, and if the free money is
-enough for the payment and for what is still guaranteed to others. `available` returns how much a node can spend at the moment.
+all nodes above it are active (neither stopped nor expired), allow the payee and stay within their caps, and if there is enough
+free money: for the payment, and beyond the floor of the node also for what is still guaranteed to others. So if the free money is
+less than all floors together, those who pay first get it. `available` returns how much a node can spend at the moment.
 
 A node can add nodes below itself. Only nodes above a node can change its limits, its key, its secret and its list of payees. They
 can also stop it without its secret, and so can the node itself. The owner can change their own limits, key and secret. To stop a
@@ -61,8 +62,9 @@ classical nodes. This cannot be changed later. The key of the owner always has t
 
 ## Reservations
 
-Money can be reserved for a payee who collects it later. It counts against the budget at once. After the reservation has expired,
-anybody can call `release`, and then what is left can be spent again.
+Money can be reserved for a payee who collects it later. It counts against the budget at once. A reservation has to expire later
+than now, but not later than the `maxTerm` of the vault allows. After it has expired, anybody can call `release`, and then what is
+left can be spent again.
 
 - A **one-time payment** is a transfer with EIP-3009. The vault confirms it to the token when somebody shows the secret of this
   payment. This is how agents pay shops that accept x402.
@@ -77,10 +79,10 @@ made. Both work without any signature, also when the precompiles are switched of
 
 Everybody can read the hashes, and an agent chooses the hash for every node that it adds. If it could copy the hash of another
 secret, and somebody then showed this secret to stop the agent's node, everybody would know it. So each hash is made for one
-purpose, and for the secret of a node also for one vault and for the number of the node above it. A copied hash then fits only where
-the one who copied it could have stopped the node anyway. The hash for node 0 and that for an emergency cannot contain the vault,
-because its address depends on them. So use new secrets for every vault, and show a secret only for the vault for which it was made, even
-if another one has the same hash: anybody can make a vault for anybody.
+purpose, and for the secret of a node also for one vault and for the number of the node above it. A copied hash then fits only
+where the one who copied it could have stopped the node anyway. The hash for node 0 and that for an emergency cannot contain the
+vault, because its address depends on them. So use new secrets for every vault, and show a secret only for the vault for which it
+was made, even if another one has the same hash: anybody can make a vault for anybody.
 
 ## Gas Costs
 
@@ -90,9 +92,9 @@ X Layer cost in December 2026. `npm run gas` prints this table.
 | | Gas |
 |---|---|
 | create the account of an ML-DSA-65 key, once for all vaults | 512,868 |
-| create a vault | 3,453,631 |
+| create a vault | 3,454,451 |
 | record a deposit | 52,773 |
-| add a node whose account exists | 242,597 |
+| add a node whose account exists | 242,514 |
 | pay, ML-DSA-65, 1 level below the owner | 159,030 |
 | pay, ML-DSA-65, 2 levels below the owner | 158,940 |
 | pay, ML-DSA-65, 4 levels below the owner | 165,259 |
@@ -106,10 +108,10 @@ X Layer cost in December 2026. `npm run gas` prints this table.
 | 2 agents with the same key pay, one signature (84,766 each) | 169,532 |
 | 10 agents with the same key pay, one signature (31,395 each) | 313,952 |
 | 50 agents with the same key pay, one signature (20,735 each) | 1,036,792 |
-| reserve a one-time payment (x402) | 208,912 |
+| reserve a one-time payment (x402) | 208,897 |
 | the shop collects the one-time payment | 73,906 |
 | release the collected payment | 42,451 |
-| reserve a stream of 1,048,576 units | 209,238 |
+| reserve a stream of 1,048,576 units | 209,175 |
 | claim all of it, with one link | 73,490 |
 | stop a node with its secret | 34,047 |
 | emergency withdrawal | 40,998 |
@@ -118,9 +120,9 @@ X Layer cost in December 2026. `npm run gas` prints this table.
 
 - In one epoch, a node and everything below it never spend or reserve more than the cap of the node. If the cap was changed in
   this epoch, the highest one counts. What was reserved in an earlier epoch can be collected in addition.
-- An active node can spend its floor in every epoch, less what it guarantees to its children and what the nodes below it have spent.
-  What all other nodes spend, also those above it, does not change this. The free money has to cover the floors of the owner's children
-  when the epoch begins, and must not be withdrawn, neither by the owner nor with the emergency secret.
+- An active node can spend its floor in every epoch, less what it guarantees to its children and what the nodes below it have
+  spent. What all other nodes spend, also those above it, does not change this. The free money has to cover the floors of the
+  owner's children when the epoch begins, and must not be withdrawn, neither by the owner nor with the emergency secret.
 - A node that was stopped, or one below it, never pays or reserves again. Nobody can undo this. Whoever has the secret can always
   stop the node, unless a node above it has replaced the secret before.
 - The vault always has the money for all reservations. Before a reservation expires, only its payee can give it back.
@@ -134,7 +136,8 @@ X Layer cost in December 2026. `npm run gas` prints this table.
 - A node that is not marked as classical cannot act without a signature of its own ML-DSA-65 or SLH-DSA key.
 
 This holds under the following conditions. The token is an ordinary ERC-20 token without fees, which calls nobody when it moves
-money, and its issuer takes nothing away. The precompiles give the right answers. ML-DSA-65 and SLH-DSA cannot be forged, and SHA-256 and Keccak-256 are not broken.
+money, and its issuer takes nothing away. The precompiles give the right answers. ML-DSA-65 and SLH-DSA cannot be forged, and
+SHA-256 and Keccak-256 are not broken.
 
 The rules for budgets, reservations and stopping are [proven in Lean](../lean/README.md). That the contracts follow these rules is
 tested and not proven. What this list says about signatures, secrets, signed requests and the collection of one-time payments is
@@ -153,17 +156,17 @@ only tested.
 - A lower cap does not take back what was already spent. To close a branch at once, stop it.
 - The floor of a node cannot be lowered below the floors of its children, and the node can add children again and again to prevent
   that. Its cap can always be lowered to its floor, and the node can always be stopped.
-- With the key of an agent, somebody can make a request of a node above it fail: by adding a node first, if the request adds one and
-  names it in other calls; by paying first, if the request withdraws an exact amount or adds a node with a floor; or by stopping the
-  agent, if the request changes its limits. So stop this agent first, in a request of its own. The largest amount that `withdraw` accepts
-  means everything that is free, and this cannot be prevented. But what was reserved before is not free.
-- The floor of a stopped node is only free for others in the next epoch, so a new node with the same floor may not fit before. A node
-  that has expired keeps its floor until a node above it changes that.
+- With the key of an agent, somebody can make a request of a node above it fail: by adding a node first, if the request adds one
+  and names it in other calls; by paying first, if the request withdraws an exact amount or adds a node with a floor; or by
+  stopping the agent, if the request changes its limits. So stop this agent first, in a request of its own. The largest amount
+  that `withdraw` accepts means everything that is free, and this cannot be prevented. But what was reserved before is not free.
+- The floor of a stopped node is only free for others in the next epoch, so a new node with the same floor may not fit before. A
+  node that has expired keeps its floor until a node above it changes that.
 - A seller who does not claim before the reservation expires can lose the money. Claim hours before, not minutes, because
   somebody could fill the blocks until then.
-- The vault also confirms a one-time payment that the token cannot carry out. And some tokens, such as USDG, do not fail if a payment
-  is collected a second time, but then no money moves. So a shop delivers only if the transaction that collects the payment contains
-  the event `AuthorizationUsed` of the token.
+- The vault also confirms a one-time payment that the token cannot carry out. And some tokens, such as USDG, do not fail if a
+  payment is collected a second time, but then no money moves. So a shop delivers only if the transaction that collects the
+  payment contains the event `AuthorizationUsed` of the token.
 - A one-time payment that was collected counts as reserved until somebody calls `release`. Until then, `recordDeposit` counts new
   deposits too low. In an emergency, call `release` first, then `recordDeposit`, then `emergencyWithdraw`.
 - Anybody can make a vault for anybody, also with an emergency address of their own. Pay only into the address that `predict`
@@ -174,8 +177,8 @@ only tested.
   rest does not cover all reservations any more, and a withdrawal of everything that is free can take it. If a change removes
   EIP-3009, money that is reserved for one-time payments stays locked, also if it is reserved later.
 - A token can have EIP-3009 and still refuse signatures of contracts. The vault cannot find this out. Then nobody can collect a
-  one-time payment, and its money comes back only after it has expired, unless the payee releases it. So try a new token with a small
-  amount first.
+  one-time payment, and its money comes back only after it has expired, unless the payee releases it. So try a new token with a
+  small amount first.
 - Amounts have limits: a cap and a payment stay below 2^80 units, and the money of a vault below 2^112. With a token of 18 decimals,
   a whole vault can spend fewer than 1,208,926 tokens in one epoch.
 - A wallet that has got code through EIP-7702 can sign requests only if this code confirms the signature (ERC-1271). Otherwise it
@@ -200,5 +203,19 @@ The tests of the contracts were also run with real stablecoins in place of the t
 that is published for USDT0 on X Layer, and with two versions of USDG. A vault works in the same way with all of them. The only
 difference is that USDG does not fail if a payment is collected a second time.
 
-The contracts have not run on X Layer yet, neither with its precompiles nor with its stablecoins. No service that collects x402
-payments for shops has been tried.
+### On the Testnet
+
+On the testnet of X Layer, chain 1952, there is a `LeashFactory` at `0xdb1de0a8e9cd2749ea723f0accffcd600b91b3f0`, made from this
+code. With it, these things were tried in December 2026, with the real precompiles and with the test coins USDT, USDC and USDG:
+payments with every kind of key, many payments with one signature, one-time payments, streams, stops, and withdrawals by the owner
+and with the emergency secret. The precompiles refused signatures with one wrong bit.
+
+- The gas is close to the table above: a payment with ML-DSA-65 cost 159,750. Collecting a one-time payment cost 90,971 with the
+  test USDT and 94,958 with the test USDC. This is more than in the table, because these coins are other contracts.
+- 40 agents sent 200 transactions with 50 payments each. All 10,000 payments were on the chain within 4 seconds, up to 6,350 of
+  them in one block, which used 45% of its gas.
+- 20 agents tried to spend 60 at the same moment from a budget of 30. Exactly 30 were paid.
+- The USDG of the testnet does not ask contracts whether a signature is right. So a shop cannot collect one-time payments in it. The
+  test USDT and USDC ask, and so do the USDT0 and the USDG of the mainnet.
+
+The contracts have not run on the mainnet of X Layer, and no service that collects x402 payments for shops has been tried.

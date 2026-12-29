@@ -187,7 +187,7 @@ def someOp (t : Tree) (now : Nat) : Gen Op := do
     let m ← somePayee t v
     if ← oneIn 2 then return .pay v m a
     let expiry ← match ← upTo 24 with
-      | 0 => upTo now
+      | 0 => around now
       | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 => pure (now + (← around t.maxTerm))
       | _ => pure (now + (← upTo (4 * t.period)))
     return .reserve v m a expiry (← oneIn 2)

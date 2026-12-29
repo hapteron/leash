@@ -2,6 +2,7 @@
 pragma solidity 0.8.39;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {Bytes} from "@openzeppelin/contracts/utils/Bytes.sol";
 import {Leash} from "../src/Leash.sol";
 import {IActions} from "./support/IActions.sol";
 import {LeashTest} from "./support/LeashTest.sol";
@@ -61,6 +62,7 @@ contract ConformanceTest is LeashTest {
         _report("  nothing to do", Leash.NothingToDo.selector);
         _report("  too early", Leash.TooEarly.selector);
         _report("  too long", Leash.TooLong.selector);
+        _report("  already expired", Leash.AlreadyExpired.selector);
         _report("  not collectable any more, or not in parts", bytes4(keccak256("Error(string)")));
     }
 
@@ -112,7 +114,7 @@ contract ConformanceTest is LeashTest {
         if (done != ok) emit log_named_bytes("revert data", err);
         assertEq(done, ok, where);
         if (!ok) {
-            _requireKnownRefusal(op[0], bytes4(err), where);
+            _requireKnownRefusal(op[0], err, where);
             ++refused;
             return;
         }
@@ -197,15 +199,21 @@ contract ConformanceTest is LeashTest {
 
     /// @dev A refusal has to come from one of the vault's rules, not from a mistake in this test. For a one-time payment, the token
     /// refuses.
-    function _requireKnownRefusal(uint256 kind, bytes4 err, string memory where) private {
+    function _requireKnownRefusal(uint256 kind, bytes memory answer, string memory where) private {
+        bytes4 err = bytes4(answer);
         bool known = kind == 11 && err == bytes4(keccak256("Error(string)")) || err == Leash.NoSuchNode.selector
             || err == Leash.NotAbove.selector || err == Leash.NotActive.selector || err == Leash.PayeeNotAllowed.selector
             || err == Leash.OverCap.selector || err == Leash.NotEnoughFunds.selector || err == Leash.BadLimits.selector
             || err == Leash.ChildFloorsTooHigh.selector || err == Leash.TooDeep.selector || err == Leash.PostQuantumOnly.selector
             || err == Leash.NothingToDo.selector || err == Leash.TooEarly.selector || err == Leash.BadLink.selector
-            || err == Leash.NoSuchReservation.selector || err == Leash.TooLong.selector;
+            || err == Leash.NoSuchReservation.selector || err == Leash.TooLong.selector || err == Leash.AlreadyExpired.selector;
         if (!known) emit log_named_bytes32("unexpected error", err);
         assertTrue(known, where);
+        if (err == Leash.NotActive.selector) {
+            // It has to name the node that was stopped or has expired, and not one below it.
+            uint256[NODE] memory n = expected[run].node[abi.decode(Bytes.slice(answer, 4), (uint256))];
+            assertTrue(n[8] == 1 || n[7] <= block.timestamp, where);
+        }
         ++refusals[err];
     }
 

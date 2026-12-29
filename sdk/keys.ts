@@ -46,7 +46,6 @@ await load()
  * In a vault, a node belongs to an account on the chain. Every key stands for one account: see `accountOf`.
  */
 export { Algorithm, Key, Kind, Place, Reason, Refused, authorityOf, proofOf, type Signer } from 'hapteron'
-export { Remote } from 'hapteron/remote'
 
 /** The domain for which requests are signed. A process that keeps a key for requests has to be started for it. */
 export const REQUESTS = 'leash'
@@ -191,6 +190,12 @@ function parse(a: Uint8Array): Parsed {
     if (at === a.length) return { need: a[1]!, members }
   }
   throw new Error('the chain has no account for this authority')
+}
+
+/** The members of a group, and how many of them have to sign. The result is undefined if this is a single key. */
+export function membersOf(authority: Uint8Array): { need: number; members: Uint8Array[] } | undefined {
+  const parsed = parse(authority)
+  return 'need' in parsed ? parsed : undefined
 }
 
 const LENGTHS = new Map<number, number>([

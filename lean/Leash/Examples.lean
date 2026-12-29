@@ -101,6 +101,10 @@ example : accepted [(1, .deposit 500), (1, .reserve 0 7 90 5 false), (2, .claim 
 /-- A reservation may last 50 seconds here, and not 51. -/
 example : accepted [(1, .deposit 500), (1, .reserve 0 7 90 51 false)] = true := by decide +kernel
 example : accepted [(1, .deposit 500), (1, .reserve 0 7 90 52 false)] = false := by decide +kernel
+/-- It has to last for a second or more, whatever it is for. Then a one-time payment can be collected at once. -/
+example : accepted [(1, .deposit 500), (1, .reserve 0 7 90 2 true), (1, .claim 0 90)] = true := by decide +kernel
+example : accepted [(1, .deposit 500), (1, .reserve 0 7 90 1 true)] = false := by decide +kernel
+example : accepted [(1, .deposit 500), (1, .reserve 0 7 90 1 false)] = false := by decide +kernel
 /-- Too early without the payee's agreement. -/
 example : accepted [(1, .deposit 500), (1, .reserve 0 7 90 5 false), (4, .release 0 false)] = false := by
   decide +kernel

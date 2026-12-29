@@ -1,5 +1,6 @@
 import { Answer, EventKind, Invitation, Reader, Source, type Data } from 'hapteron'
-import { bytesToHex, hexToBytes, isAddressEqual, size, type Address, type Hex, type TransactionReceipt } from 'viem'
+import { bytesToHex, concat, hexToBytes, isAddressEqual, size, type Address, type Hex, type TransactionReceipt } from 'viem'
+import { found } from './calls.ts'
 import { PaymentChecker, positionOf, type HashChains, type HashPayment } from './hash-chains.ts'
 import { Algorithm, accountOf, type Signer } from './keys.ts'
 import { placeFor, signersOf, type VaultId } from './request.ts'
@@ -23,11 +24,32 @@ import type { Vault } from './vault.ts'
  *     buyer.receive(frame)             ←  await session.deliver(…), await session.receipt()
  *
  * Whatever is wrong throws an error. Then this connection cannot be used any more, but the reservation can: both sides can
- * begin again.
+ * begin again. A `SessionError` has a `reason`, which says what to do.
  */
 export type SessionRequest = { reservation: Hex; invitation: Uint8Array }
 export type SessionReply = { opening: Uint8Array; invitation: Uint8Array }
 export type Delivery = { units: number; message: Uint8Array; position: bigint }
+
+/**
+ * Why a session cannot begin or go on.
+ *
+ * - `NotFound`: there is no such stream, or nothing is left in it. If it was reserved a moment ago, try again.
+ * - `NotAccepted`: the stream is not what the seller requires, or it belongs to somebody else.
+ * - `ExpiresSoon`: the seller has to claim now, and the buyer needs another stream.
+ * - `TooMuchLost`: too many units that were paid for did not arrive. The buyer needs another stream.
+ * - `BeginAgain`: this connection is not the last one of the stream any more. If the buyer still wants something, it has to connect again.
+ * - `Dishonest`: the other side says something that cannot be true.
+ */
+export type SessionReason = 'NotFound' | 'NotAccepted' | 'ExpiresSoon' | 'TooMuchLost' | 'BeginAgain' | 'Dishonest'
+
+export class SessionError extends Error {
+  override readonly name = 'SessionError'
+  readonly reason: SessionReason
+  constructor(reason: SessionReason, message: string) {
+    super(message)
+    this.reason = reason
+  }
+}
 
 /** Both a classical and a post-quantum key agreement, so that breaking one of them is not enough. */
 const OFFERS = [{ seal: Algorithm.AES_256_GCM, agreement: Algorithm.X_WING }]
@@ -35,10 +57,11 @@ const REQUEST_LASTS = 10 * 60_000
 const DAY = 86_400_000
 const [DATA, PAYMENT] = [0, 1]
 
-const cat = (...parts: Uint8Array[]): Uint8Array => new Uint8Array(Buffer.concat(parts))
+const bytesOf = (data: Data): Uint8Array => (typeof data === 'string' ? new TextEncoder().encode(data) : data)
+const cat = (...parts: Uint8Array[]): Uint8Array => concat(parts)
 const u32 = (n: number): Uint8Array => Uint8Array.of(n >>> 24, n >>> 16, n >>> 8, n)
 const readU32 = (b: Uint8Array): number => new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0)
-const same = (a: Uint8Array, b: Uint8Array): boolean => Buffer.compare(a, b) === 0
+const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i])
 const inFuture = (ms: number): Date => new Date(Date.now() + ms)
 
 export type BuyerOptions = {
@@ -49,8 +72,8 @@ export type BuyerOptions = {
   /** After a restart: `received` of the buyer that used these chains before. */
   received?: number
   /**
-   * How many units may get lost in all: ten windows if nothing else is said. When a connection breaks, what was on its way counts as
-   * delivered. The seller could also only say so, and break the connection again and again.
+   * How many units may get lost in all: ten windows and one of a hundred units that arrived if nothing else is said. When a connection
+   * breaks, what was on its way counts as delivered. The seller could also only say so, and break the connection again and again.
    */
   maxLost?: number
   /** After a restart: `lost` of the buyer that used these chains before. */
@@ -61,7 +84,7 @@ export type BuyerOptions = {
 export class Buyer {
   readonly chains: HashChains
   readonly window: number
-  readonly maxLost: number
+  readonly #maxLost: number | undefined
   readonly #vault: VaultId
   readonly #key: Signer
   readonly #seller: Uint8Array
@@ -77,13 +100,13 @@ export class Buyer {
 
   /** `key` is that of the node that reserved the money, `seller` the authority that has to answer. */
   constructor(vault: VaultId, key: Signer, seller: Uint8Array, chains: HashChains, options: BuyerOptions = {}) {
-    const { window = 1, receipts = 1, received, maxLost = 10 * window, lost = 0 } = options
+    const { window = 1, receipts = 1, received, maxLost, lost = 0 } = options
     this.#vault = vault
     this.#key = key
     this.#seller = seller
     this.chains = chains
     this.window = window
-    this.maxLost = maxLost
+    this.#maxLost = maxLost
     this.#lost = lost
     this.#receipts = receipts
     this.#received = received ?? 0
@@ -103,6 +126,10 @@ export class Buyer {
     return this.#lost
   }
 
+  get maxLost(): number {
+    return this.#maxLost ?? 10 * this.window + Math.floor(this.#received / 100)
+  }
+
   /** Begin, or begin again after the connection broke. */
   async request(): Promise<SessionRequest> {
     this.#invitation = await Invitation.open(placeFor(this.#vault), this.#key, inFuture(REQUEST_LASTS), OFFERS)
@@ -114,12 +141,13 @@ export class Buyer {
     const expect = { author: this.#seller, me: this.#key.authority, invitation: this.#invitation, keep: this.#receipts }
     const reader = new Reader(place, expect, opening)
     const delivered = readU32(reader.label.subarray(32))
-    if (bytesToHex(reader.label.subarray(0, 32)) !== this.chains.id) throw new Error('the answer is for another reservation')
-    if (delivered > this.#paid) throw new Error('the seller claims to have delivered more than was paid')
+    if (bytesToHex(reader.label.subarray(0, 32)) !== this.chains.id)
+      throw new SessionError('Dishonest', 'the answer is for another reservation')
+    if (delivered > this.#paid) throw new SessionError('Dishonest', 'the seller claims to have delivered more than was paid')
     const lost = this.#lost + Math.max(0, delivered - this.#received)
-    if (lost > this.maxLost) throw new Error('too much that was paid did not arrive')
+    if (lost > this.maxLost) throw new SessionError('TooMuchLost', 'too much that was paid did not arrive')
     const answer = new Answer(place, invitation)
-    if (!same(answer.reader, this.#seller)) throw new Error('somebody else answers')
+    if (!same(answer.reader, this.#seller)) throw new SessionError('Dishonest', 'somebody else answers')
     this.#out = await Source.open(place, this.#key, { answer, until: inFuture(DAY), window: 0 })
     this.#in = reader
     // What was on its way when a connection broke is lost. That is at most a window. The last payment is sent again.
@@ -131,7 +159,7 @@ export class Buyer {
 
   /** Something for the seller, such as a question. */
   send(message: Data): Uint8Array {
-    return this.#sending().data(cat(Uint8Array.of(DATA), Buffer.from(message)))
+    return this.#sending().data(cat(Uint8Array.of(DATA), bytesOf(message)))
   }
 
   /**
@@ -157,7 +185,8 @@ export class Buyer {
     if (kind === EventKind.CHECKPOINT) this.#in.settle()
     if (kind !== EventKind.MESSAGE) return undefined
     const units = readU32(message)
-    if (units > this.#paid - this.#received) throw new Error('the seller claims to have delivered more than was paid')
+    if (units > this.#paid - this.#received)
+      throw new SessionError('Dishonest', 'the seller claims to have delivered more than was paid')
     this.#received += units
     return { units, message: message.subarray(4), position }
   }
@@ -199,7 +228,9 @@ export type SellerRequirements = {
 
 /** What a seller has to store about a stream. It can be written as JSON. */
 export type StreamRecord = { paid?: HashPayment | undefined; delivered: number }
-type StreamState = { checker: PaymentChecker; delivered: number }
+/** `session` is the last one that the buyer has begun. Only this one goes on. */
+type StreamState = { checker: PaymentChecker; delivered: number; session?: SellerSession }
+const recordOf = ({ checker, delivered }: StreamState): StreamRecord => ({ paid: checker.last, delivered })
 
 /** There is one record for each id, however it is written. */
 function idOf(id: Hex): Hex {
@@ -222,12 +253,18 @@ export class Seller {
   }
 
   /**
-   * What to save. After a crash, payments since the last time are lost, unless the buyer connects again. Deliveries since then are
-   * not counted.
+   * What to save of all streams. After a crash, payments since the last time are lost, unless the buyer connects again. Deliveries
+   * since then are not counted.
    */
   records(): [id: Hex, record: StreamRecord][] {
-    const current = [...this.#streams].map(([id, s]) => [id, { paid: s.checker.last, delivered: s.delivered }] as const)
+    const current = [...this.#streams].map(([id, s]) => [id, recordOf(s)] as const)
     return [...new Map<Hex, StreamRecord>([...this.#saved, ...current])]
+  }
+
+  /** What to save of one stream. After a delivery, only this one has changed. */
+  record(id: Hex): StreamRecord | undefined {
+    const stream = this.#streams.get(idOf(id))
+    return stream ? recordOf(stream) : this.#saved.get(idOf(id))
   }
 
   /** Answer a buyer. This asks the chain whether the money is there and whether it is really the buyer's. */
@@ -237,14 +274,16 @@ export class Seller {
     const answer = new Answer(place, invitation)
     const [{ reservation, stream }, token, now] = await Promise.all([this.#load(vault, id), vault.token(), vault.now()])
     const { payee, price, maxChainLength = 1024, seconds = 4 * 3600 } = this.#requirements
-    if (token.toLowerCase() !== this.#requirements.token.toLowerCase()) throw new Error('this stream pays with another token')
-    if (reservation.payee.toLowerCase() !== payee.toLowerCase()) throw new Error('this stream pays somebody else')
-    if (reservation.price < price) throw new Error('this stream pays too little for a unit')
-    if (reservation.chainLength > maxChainLength) throw new Error('the chains of this stream are too long')
-    if (reservation.expiry < now + seconds) throw new Error('this stream expires too soon')
-    const { authority } = await vault.node(reservation.node)
+    if (token.toLowerCase() !== this.#requirements.token.toLowerCase())
+      throw new SessionError('NotAccepted', 'this stream pays with another token')
+    if (reservation.payee.toLowerCase() !== payee.toLowerCase())
+      throw new SessionError('NotAccepted', 'this stream pays somebody else')
+    if (reservation.price < price) throw new SessionError('NotAccepted', 'this stream pays too little for a unit')
+    if (reservation.chainLength > maxChainLength) throw new SessionError('NotAccepted', 'the chains of this stream are too long')
+    if (reservation.expiry < now + seconds) throw new SessionError('ExpiresSoon', 'this stream expires too soon')
+    const { authority } = await found(vault.reader, () => vault.node(reservation.node))
     if (!isAddressEqual(accountOf(signersOf(vault), answer.reader), authority))
-      throw new Error('this stream belongs to somebody else')
+      throw new SessionError('NotAccepted', 'this stream belongs to somebody else')
 
     const mine = await Invitation.open(place, this.#key, inFuture(REQUEST_LASTS), OFFERS)
     const label = cat(hexToBytes(id), u32(stream.delivered))
@@ -253,22 +292,45 @@ export class Seller {
     return new SellerSession(vault, this.#key, stream, source, mine, answer.reader, ends)
   }
 
-  /** Claim what was paid in a stream, up to now. */
-  async claim(vault: Vault, id: Hex): Promise<TransactionReceipt> {
-    return vault.claim((await this.#load(vault, idOf(id))).stream.checker)
+  /** Claim what was paid in a stream, up to now. The result is undefined if all of it was claimed before. */
+  async claim(vault: Vault, id: Hex): Promise<TransactionReceipt | undefined> {
+    const { reservation, stream } = await this.#load(vault, idOf(id), true)
+    if (stream.checker.units <= reservation.claimed) return undefined
+    if (reservation.left === 0n) throw new SessionError('NotFound', 'what was left in this stream was released')
+    return vault.claim(stream.checker)
   }
 
-  /** For reservations that were released. */
+  /**
+   * End a stream: claim what was paid, and give the rest back, so that the buyer can spend it again. Otherwise it stays reserved until the
+   * stream expires. Only the payee can do this, so the relayer of the vault has to be its account.
+   */
+  async end(vault: Vault, id: Hex): Promise<void> {
+    if (!isAddressEqual(vault.relayer.account.address, this.#requirements.payee))
+      throw new Error('only the payee can give back what is left, so its account has to be the relayer')
+    await this.claim(vault, id)
+    const { left } = await vault.reservation(idOf(id))
+    if (left !== 0n) await vault.release(idOf(id))
+    this.removeRecord(id)
+  }
+
+  /** For reservations in which nothing is left: they were claimed completely, or released. */
   removeRecord(id: Hex): void {
     this.#saved.delete(idOf(id))
     this.#streams.delete(idOf(id))
   }
 
-  async #load(vault: Vault, id: Hex) {
+  async #load(vault: Vault, id: Hex, empty = false) {
     if (!isAddressEqual(vault.factory, this.#requirements.factory) || !(await vault.isGenuine()))
-      throw new Error('this is not a vault')
-    const reservation = await vault.reservation(id)
-    if (reservation.kind !== 2 || reservation.left === 0n) throw new Error('there is no such stream')
+      throw new SessionError('NotAccepted', 'this is not a vault')
+    // The buyer may have made it a second ago, and the node that answers here may not have that block yet.
+    const ask = async () => {
+      const answer = await vault.reservation(id)
+      if (answer.kind === 0) throw new SessionError('NotFound', 'there is no such stream')
+      return answer
+    }
+    const reservation = await found(vault.reader, ask, { grow: 2 })
+    if (reservation.kind !== 2) throw new SessionError('NotFound', 'there is no such stream')
+    if (reservation.left === 0n && !empty) throw new SessionError('NotFound', 'nothing is left in this stream')
     let stream = this.#streams.get(id)
     if (!stream) {
       const { commitment: root, chainLength, treeHeight } = reservation
@@ -293,6 +355,8 @@ export class SellerSession {
   readonly #invitation: Invitation
   readonly #buyer: Uint8Array
   readonly #ends: number
+  /** What the buyer was told: how many units were delivered before this session. */
+  readonly #before: number
   #in: Reader | undefined
 
   /** @internal See `Seller.accept`. */
@@ -312,6 +376,7 @@ export class SellerSession {
     this.#invitation = invitation
     this.#buyer = buyer
     this.#ends = ends
+    this.#before = stream.delivered
     this.reply = { opening: out.frame, invitation: invitation.frame }
   }
 
@@ -326,13 +391,24 @@ export class SellerSession {
 
   begin(opening: Uint8Array): void {
     const expect = { author: this.#buyer, me: this.#key.authority, invitation: this.#invitation }
-    this.#in = new Reader(placeFor(this.#vault), expect, opening)
+    const reader = new Reader(placeFor(this.#vault), expect, opening)
+    // This is certainly the buyer, and not somebody who repeats an old request. So a session on another connection is over.
+    this.#stream.session = this
+    if (this.#stream.delivered !== this.#before)
+      throw new SessionError('BeginAgain', 'something was delivered on another connection in the meantime')
+    this.#in = reader
+  }
+
+  /** Two sessions of one stream must not go on side by side: then the buyer would not know what was delivered. */
+  #checkCurrent(): void {
+    if (!this.#in) throw new Error('the session has not begun')
+    if (this.#stream.session !== this) throw new SessionError('BeginAgain', 'the buyer has begun again on another connection')
   }
 
   /** What the buyer sent, or undefined if it was a payment. */
   receive(frame: Uint8Array): Uint8Array | undefined {
-    if (!this.#in) throw new Error('the session has not begun')
-    const { kind, message } = this.#in.take(frame)
+    this.#checkCurrent()
+    const { kind, message } = this.#in!.take(frame)
     if (kind !== EventKind.MESSAGE) return undefined
     const body = message.subarray(1)
     if (message[0] === DATA) return body
@@ -342,22 +418,23 @@ export class SellerSession {
     const [value = '0x', ...path] = hashes
     const payment: HashPayment = { units: readU32(body), value, path }
     const { checker } = this.#stream
-    if (payment.units > checker.units && !checker.accept(payment)) throw new Error('this is not a payment')
+    if (payment.units > checker.units && !checker.accept(payment)) throw new SessionError('Dishonest', 'this is not a payment')
     return undefined
   }
 
   /**
    * The frames that deliver a message worth so many units: none while the buyer has to pay first. Now and then, one of them
-   * is a receipt. When the stream is about to expire, this throws: then it is time to claim.
+   * is a receipt. When the stream is about to expire, this throws: then it is time to claim. A message for 0 units costs nothing.
    */
   async deliver(message: Data, units = 1): Promise<Uint8Array[]> {
     if (!Number.isInteger(units) || units < 0) throw new RangeError('units are whole numbers')
-    if (performance.now() > this.#ends) throw new Error('this stream expires soon')
+    this.#checkCurrent()
+    if (performance.now() > this.#ends) throw new SessionError('ExpiresSoon', 'this stream expires soon')
     if (this.#stream.delivered + units > this.#stream.checker.units) return []
     this.#stream.delivered += units
     try {
       const frames = this.#out.room === 0 ? await this.#out.checkpoint(this.#key) : []
-      return [...frames, this.#out.data(cat(u32(units), Buffer.from(message)))]
+      return [...frames, this.#out.data(cat(u32(units), bytesOf(message)))]
     } catch (e) {
       this.#stream.delivered -= units // nothing has left the seller
       throw e

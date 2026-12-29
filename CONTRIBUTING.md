@@ -27,12 +27,12 @@ One test of the SDK is skipped unless `HAPTERON` and `HAPTEROND` are set to the 
 The rules in `lean/` and the contract have to give the same answers. `Conformance.t.sol` gives the contract the requests in
 `contracts/test/runs.txt`, which the rules have answered before. For each of them, the contract has to accept or refuse in the same
 way, and afterwards every node, every reservation, the money and what every node can still spend have to be the same. The first
-command makes the file in the repository. Other seeds make other requests. This one was chosen because its requests noticed all 146
+command makes the file in the repository. Other seeds make other requests. This one was chosen because its requests noticed all 150
 mistakes that were put into copies of the rules, one at a time.
 
 ```sh
 cd lean
-lake exe runs 46 60 100 > ../contracts/test/runs.txt      # seed, number of vaults, requests for each
+lake exe runs 278 60 100 > ../contracts/test/runs.txt     # seed, number of vaults, requests for each
 cd ../contracts && forge test --match-contract Conformance -vv
 ```
 

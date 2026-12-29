@@ -242,19 +242,13 @@ contract StreamsTest is LeashTest {
     }
 
     function test_sizes_that_do_not_fit() public {
+        uint40 expiry = uint40(block.timestamp + 1 hours);
         bytes memory no = abi.encodeWithSelector(Leash.BadLimits.selector);
-        _fails(agent, abi.encodeCall(IActions.reserveStream, (SELLER, 1, 0, 1, 32, 0)), no);
-        _fails(agent, abi.encodeCall(IActions.reserveStream, (SELLER, 1, 0, 65535, 17, 0)), no);
-        _fails(
-            agent,
-            abi.encodeCall(IActions.reserveStream, (SELLER, 1, 0, 0, 3, 0)),
-            abi.encodeWithSelector(Leash.NothingToDo.selector)
-        );
-        _fails(
-            agent,
-            abi.encodeCall(IActions.reserveStream, (SELLER, 0, 0, 16, 3, 0)),
-            abi.encodeWithSelector(Leash.NothingToDo.selector)
-        );
+        _fails(agent, abi.encodeCall(IActions.reserveStream, (SELLER, 1, expiry, 1, 32, 0)), no);
+        _fails(agent, abi.encodeCall(IActions.reserveStream, (SELLER, 1, expiry, 65535, 17, 0)), no);
+        no = abi.encodeWithSelector(Leash.NothingToDo.selector);
+        _fails(agent, abi.encodeCall(IActions.reserveStream, (SELLER, 1, expiry, 0, 3, 0)), no);
+        _fails(agent, abi.encodeCall(IActions.reserveStream, (SELLER, 0, expiry, 16, 3, 0)), no);
         vm.expectRevert(abi.encodeWithSelector(Leash.NoSuchReservation.selector, bytes32(0)));
         vault.claim(0, 0, 1, 0, new bytes32[](0));
     }

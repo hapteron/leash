@@ -31,6 +31,8 @@ const GAS_LIMIT = 210_000_000n
 const BASE_FEE = 20_000_000n // 0.02 gwei, what X Layer charges
 const NOBODY = pad('0x0', { size: 20 })
 
+/** `root` stands for everything that was stored after this block. `made`: when, for nodes that learn of it later. */
+type Sealed = { block: Block; hash: Hex; root: Uint8Array; made: number; receipt?: Receipt }
 type Call = { from?: Address; to?: Address; data?: Hex; input?: Hex; value?: Hex; gas?: Hex }
 type Changes = Record<Address, { stateDiff: Record<Hex, Hex> }>
 type Log = {
@@ -81,7 +83,7 @@ export class Devnet {
   onPrecompileCall: ((call: PrecompileCall) => void) | undefined
   #vm!: VM
   #common
-  #blocks: { block: Block; hash: Hex; receipt?: Receipt }[] = []
+  #blocks: Sealed[] = []
   #receipts = new Map<Hex, Receipt>()
   #inputs = new Map<Hex, Hex>()
   #shift = 0
@@ -105,7 +107,7 @@ export class Devnet {
       },
     }))
     chain.#vm = await createVM({ common: chain.#common, evmOpts: { customPrecompiles } })
-    chain.#seal()
+    await chain.#seal()
     return chain
   }
 
@@ -115,7 +117,10 @@ export class Devnet {
   }
 
   async fund(address: Address, wei: bigint): Promise<void> {
-    await this.#alone(() => this.#vm.stateManager.putAccount(createAddressFromString(address), createAccount({ balance: wei })))
+    await this.#alone(async () => {
+      await this.#vm.stateManager.putAccount(createAddressFromString(address), createAccount({ balance: wei }))
+      this.#blocks.at(-1)!.root = await this.#vm.stateManager.getStateRoot()
+    })
   }
 
   get now(): number {
@@ -126,7 +131,7 @@ export class Devnet {
   async wait(seconds: number): Promise<void> {
     await this.#alone(async () => {
       this.#shift += seconds
-      this.#seal()
+      await this.#seal()
     })
   }
 
@@ -167,40 +172,59 @@ export class Devnet {
     this.#server?.close()
   }
 
-  async request(method: string, params: unknown[]): Promise<unknown> {
+  /** `behind`: the answer of a node that learns of every block only after so many milliseconds. */
+  async request(method: string, params: readonly unknown[], behind = 0): Promise<unknown> {
     const p = params as [never, never]
+    const known = behind ? this.#blocks.findLastIndex((b) => b.made <= performance.now() - behind) : this.#blocks.length - 1
+    const last = Math.max(known, 0)
+    /** The block that a question names, or undefined for what is there now. */
+    const at = (which: Hex | 'latest' | 'pending' | undefined): Sealed | undefined => {
+      if (!which?.startsWith('0x')) return behind ? this.#blocks[last] : undefined
+      const block = hexToNumber(which as Hex) <= last && this.#blocks[hexToNumber(which as Hex)]
+      if (!block) throw new RpcError(-32019, 'block is out of range') // the words of X Layer
+      return block
+    }
+    const visible = <T extends { blockNumber?: unknown }>(x: T | null | undefined) =>
+      x && hexToNumber(x.blockNumber as Hex) <= last ? x : null
     switch (method) {
       case 'eth_chainId':
         return numberToHex(this.chainId)
       case 'net_version':
         return String(this.chainId)
       case 'eth_blockNumber':
-        return numberToHex(this.#blocks.length - 1)
+        return numberToHex(last)
       case 'eth_gasPrice':
         return numberToHex(BASE_FEE)
       case 'eth_maxPriorityFeePerGas':
         return '0x0'
       case 'eth_getBlockByNumber':
       case 'eth_getBlockByHash':
-        return this.#format(p[0])
+        return this.#format(p[0], last)
       case 'eth_getBalance':
-        return numberToHex((await this.#account(p[0]))?.balance ?? 0n)
+        return numberToHex((await this.#account(p[0], at(p[1])))?.balance ?? 0n)
       case 'eth_getTransactionCount':
-        return numberToHex((await this.#account(p[0]))?.nonce ?? 0n)
-      case 'eth_getCode':
-        return this.#alone(async () => bytesToHex(await this.#vm.stateManager.getCode(createAddressFromString(p[0]))))
-      case 'eth_call':
-        return this.#alone(() => this.#call(p[0], params[2] as Changes | undefined))
-      case 'eth_estimateGas':
-        return this.#alone(() => this.#estimate(p[0]))
+        return numberToHex((await this.#account(p[0], at(p[1])))?.nonce ?? 0n)
+      case 'eth_getCode': {
+        const block = at(p[1])
+        const code = async () => (await this.#after(block)).stateManager.getCode(createAddressFromString(p[0]))
+        return this.#alone(async () => bytesToHex(await code()))
+      }
+      case 'eth_call': {
+        const block = at(p[1])
+        return this.#alone(() => this.#call(p[0], params[2] as Changes | undefined, block))
+      }
+      case 'eth_estimateGas': {
+        const block = at(p[1])
+        return this.#alone(() => this.#estimate(p[0], block))
+      }
       case 'eth_sendRawTransaction':
         return this.#alone(() => this.#send(p[0]))
       case 'eth_getTransactionReceipt':
-        return this.#receipts.get(p[0]) ?? null
+        return visible(this.#receipts.get(p[0]))
       case 'eth_getTransactionByHash':
-        return this.#transaction(p[0])
+        return visible(this.#transaction(p[0]))
       case 'eth_getLogs':
-        return this.#logs(p[0])
+        return this.#logs(p[0], last)
       default:
         throw new RpcError(-32601, `${method} is not supported here`)
     }
@@ -226,13 +250,21 @@ export class Devnet {
     return createBlock({ header }, { common: this.#common, skipConsensusFormatValidation: true })
   }
 
-  #seal(block = this.#next(), receipt?: Receipt): void {
-    this.#blocks.push({ block, hash: bytesToHex(block.hash()), ...(receipt && { receipt }) })
+  async #seal(block = this.#next(), receipt?: Receipt): Promise<void> {
+    const root = await this.#vm.stateManager.getStateRoot()
+    this.#blocks.push({ block, hash: bytesToHex(block.hash()), root, made: performance.now(), ...(receipt && { receipt }) })
   }
 
-  /** On a copy, so that nothing it does stays. Like on other nodes, some storage can be different for this call. */
-  async #call(call: Call, changes: Changes = {}): Promise<Hex> {
-    const { evm, stateManager } = await this.#vm.shallowCopy()
+  /** A copy of the chain as it was after a block, or as it is now. Nothing that is tried on the copy stays. */
+  async #after(block: Sealed | undefined): Promise<VM> {
+    const vm = await this.#vm.shallowCopy()
+    if (block) await vm.stateManager.setStateRoot(block.root)
+    return vm
+  }
+
+  /** Like on other nodes, some storage can be different for this call. */
+  async #call(call: Call, changes: Changes = {}, at?: Sealed): Promise<Hex> {
+    const { evm, stateManager } = await this.#after(at)
     for (const [address, { stateDiff }] of Object.entries(changes)) {
       for (const [slot, value] of Object.entries(stateDiff)) {
         await stateManager.putStorage(createAddressFromString(address), hexToBytes(slot as Hex), hexToBytes(trim(value)))
@@ -245,18 +277,18 @@ export class Devnet {
       data,
       value: BigInt(call.value ?? 0),
       gasLimit: BigInt(call.gas ?? GAS_LIMIT) - costOfData(data),
-      block: this.#next(),
+      block: at?.block ?? this.#next(),
       skipBalance: true,
     })
     return this.#answer(execResult)
   }
 
   /** The least gas with which it works, up to 1.5% more. Real nodes find it in the same way: by trying. */
-  async #estimate(call: Call): Promise<Hex> {
+  async #estimate(call: Call, at?: Sealed): Promise<Hex> {
     const from = createAddressFromString(call.from ?? NOBODY)
     const data = call.data ?? call.input ?? '0x'
     const run = async (gasLimit: bigint) => {
-      const vm = await this.#vm.shallowCopy()
+      const vm = await this.#after(at)
       const nonce = (await vm.stateManager.getAccount(from))?.nonce ?? 0n
       const tx = createLegacyTx(
         { nonce, gasLimit, gasPrice: BASE_FEE, data, value: BigInt(call.value ?? 0), ...(call.to && { to: call.to }) },
@@ -264,7 +296,7 @@ export class Devnet {
       )
       tx.getSenderAddress = () => from
       tx.isSigned = () => true
-      return runTx(vm, { tx, block: this.#next(), skipBalance: true })
+      return runTx(vm, { tx, block: at?.block ?? this.#next(), skipBalance: true })
     }
     const { execResult, totalGasSpent } = await run(GAS_LIMIT)
     this.#answer(execResult)
@@ -294,7 +326,13 @@ export class Devnet {
     try {
       result = await runTx(this.#vm, { tx, block })
     } catch (e) {
-      throw new RpcError(-32000, (e as Error).message)
+      // the same words as on X Layer
+      const { message } = e as Error
+      const [, next, used] = message.match(/account has nonce of: (\d+) tx has nonce of: (\d+)/) ?? []
+      const isLow = next !== undefined && Number(used) < Number(next)
+      const isPoor = /doesn't have enough funds/.test(message)
+      const words = isLow ? `nonce too low: next nonce ${next}, tx nonce ${used}` : message
+      throw new RpcError(-32000, isPoor ? 'insufficient funds for gas * price + value' : words)
     }
     const transactionHash = keccak256(raw)
     const where = {
@@ -326,7 +364,7 @@ export class Devnet {
     }
     this.#receipts.set(transactionHash, receipt)
     this.#inputs.set(transactionHash, bytesToHex(tx.data))
-    this.#seal(block, receipt)
+    await this.#seal(block, receipt)
     return transactionHash
   }
 
@@ -339,16 +377,17 @@ export class Devnet {
     return { hash, input: this.#inputs.get(hash), blockNumber, blockHash, type, from, to, transactionIndex: '0x0', ...zero }
   }
 
-  async #account(address: Address) {
-    return this.#alone(() => this.#vm.stateManager.getAccount(createAddressFromString(address)))
+  async #account(address: Address, at: Sealed | undefined) {
+    return this.#alone(async () => (await this.#after(at)).stateManager.getAccount(createAddressFromString(address)))
   }
 
-  #format(which: Hex | 'latest' | 'pending' | 'earliest') {
+  #format(which: Hex | 'latest' | 'pending' | 'earliest', last: number) {
+    const blocks = this.#blocks.slice(0, last + 1)
     const entry = !which.startsWith('0x')
-      ? this.#blocks.at(which === 'earliest' ? 0 : -1)
+      ? blocks.at(which === 'earliest' ? 0 : -1)
       : which.length === 66
-        ? this.#blocks.find((b) => b.hash === which)
-        : this.#blocks[hexToNumber(which as Hex)]
+        ? blocks.find((b) => b.hash === which)
+        : blocks[hexToNumber(which as Hex)]
     if (!entry) return null
     const { header } = entry.block
     const zero = pad('0x0')
@@ -376,13 +415,15 @@ export class Devnet {
     }
   }
 
-  #logs(f: { address?: Address | Address[]; topics?: (Hex | Hex[] | null)[]; fromBlock?: Hex; toBlock?: Hex }): Log[] {
+  #logs(
+    f: { address?: Address | Address[]; topics?: (Hex | Hex[] | null)[]; fromBlock?: Hex; toBlock?: Hex },
+    last: number,
+  ): Log[] {
     const at = (x: Hex | string | undefined, otherwise: number) =>
       x?.startsWith('0x') ? hexToNumber(x as Hex) : x === 'earliest' ? 0 : otherwise
-    const last = this.#blocks.length - 1
     const addresses = f.address && [f.address].flat().map((a) => a.toLowerCase())
     return this.#blocks
-      .slice(at(f.fromBlock, last), at(f.toBlock, last) + 1)
+      .slice(at(f.fromBlock, last), Math.min(at(f.toBlock, last), last) + 1)
       .flatMap((b) => b.receipt?.logs ?? [])
       .filter((l) => !addresses || addresses.includes(l.address))
       .filter((l) => (f.topics ?? []).every((want, i) => !want || [want].flat().includes(l.topics[i]!)))

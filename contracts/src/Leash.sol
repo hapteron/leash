@@ -39,7 +39,7 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         IERC20 token; //              the only token that budgets are counted in
         address emergencyAddress; //  where `emergencyWithdraw` sends the money
         uint32 period; //             seconds per epoch; 86400 means UTC days
-        uint32 maxTerm; //            how many seconds a reservation may last; with 0 anyone can release it at once
+        uint32 maxTerm; //            how many seconds a reservation may last; with 0, nothing can be reserved
         uint8 maxDepth;
         bool pqOnly; //               refuse nodes whose authority a quantum computer could forge
         uint80 cap; //                the root's cap per epoch
@@ -167,17 +167,18 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     error NoSuchReservation(bytes32 id);
     error AlreadyReserved(bytes32 id);
     error NotAbove(uint256 by, uint256 node);
-    error NotActive(uint256 node); //         stopped or expired, itself or a node above it
+    error NotActive(uint256 node); //         this one was stopped or has expired. It can be above the one that the call names
     error PayeeNotAllowed(uint256 node, address payee);
     error OverCap(uint256 node);
     error NotEnoughFunds();
-    error BadLimits(); //                     needs childFloors <= floor <= cap, and floor == cap at the root
+    error BadLimits(); //                     needs floor <= cap, and floor == cap at the root; or a stream has too many units
     error ChildFloorsTooHigh(uint256 node); // the floors of its children would add up to more than its own
     error TooDeep();
     error PostQuantumOnly();
     error NothingToDo();
     error TooEarly(uint256 expiry);
     error TooLong(); //                       a reservation may not last longer than `maxTerm`
+    error AlreadyExpired(); //                a reservation has to expire later than now
     error OtherNumber(uint256 next); //       the new node would get this number
     error NoOneTimePayments(); //             see `oneTimePayments`
 
@@ -309,7 +310,7 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         bytes32 stopHash
     ) external nonReentrantView onlyAuthority(by) {
         _requireAbove(by, p);
-        if (!_active(p)) revert NotActive(p); // then `by`, which is on the path, is active too
+        _requireActive(p); // then `by`, which is on the path, is active too
         Limits memory above = _nodes[p].limits;
         uint256 childFloors = uint256(above.childFloors) + floor;
         if (floor > cap) revert BadLimits();
@@ -341,7 +342,8 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         _requireNotStopped(v);
         NodeState s = _nodes[v].state;
         Limits memory old = _nodes[v].limits;
-        if (floor > cap || floor < old.childFloors || (v == 0 && floor != cap)) revert BadLimits();
+        if (floor > cap || (v == 0 && floor != cap)) revert BadLimits();
+        if (floor < old.childFloors) revert ChildFloorsTooHigh(v);
         Limits memory l = Limits(cap, floor, old.childFloors);
         _nodes[v].limits = l;
         _nodes[v].state = _withUsed(v, s.withExpiry(expiry), l, _usedOf(v, s, old), s.epoch());
@@ -583,13 +585,14 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
     /// @notice The most `v` can spend right now. A payment to an allowed payee is accepted exactly when it is
     /// not zero and fits in here (`pay_iff`).
     function available(uint256 v) external view returns (uint256 amount) {
-        if (!_active(v)) return 0; // also if it does not exist: then it has expired at time 0
         uint256 e = epoch();
         FundsState f = _funds;
         amount = f.free();
         uint256 covered; // by the floors on the way up; the nodes above are not charged for that much
         while (true) {
-            NodeState s = _inEpoch(v, _nodes[v].state, e);
+            NodeState s = _nodes[v].state;
+            if (s.stopped() || block.timestamp >= s.expiry()) return 0; // a node that does not exist has expired at time 0
+            s = _inEpoch(v, s, e);
             if (v == 0) {
                 // At the root, the second number is what was used, and the money limits it too.
                 uint256 left = Math.min(s.capLeft(), Math.saturatingSub(f.free() + f.spentIn(e), s.floorLeft()));
@@ -686,11 +689,12 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
         return f.free() + f.spentIn(e);
     }
 
-    function _active(uint256 v) private view returns (bool active) {
+    /// @dev `v` and all nodes above it. The error names the one that is not active, as in `_spend`.
+    function _requireActive(uint256 v) private view {
         while (true) {
             NodeState s = _nodes[v].state;
-            active = !s.stopped() && block.timestamp < s.expiry();
-            if (!active || v == 0) return active;
+            if (s.stopped() || block.timestamp >= s.expiry()) revert NotActive(v);
+            if (v == 0) return;
             v = s.parent();
         }
     }
@@ -715,7 +719,7 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
 
     /// @dev The root may always act, also after it has expired or was stopped.
     function _requireMayAct(uint256 by) private view {
-        if (by != 0 && !_active(by)) revert NotActive(by);
+        if (by != 0) _requireActive(by);
     }
 
     /// @dev Only a node above may change the settings of a node. The root may also change its own (`step_limits`).
@@ -749,6 +753,8 @@ contract Leash is IERC1271, ERC2771Context, Multicall, ReentrancyGuardTransient 
 
     function _reserve(bytes32 id, Reservation memory r) private {
         if (_reservations[id].kind != Kind.None) revert AlreadyReserved(id);
+        // Otherwise nobody could collect a one-time payment, and anybody could release a stream before its payee has claimed it.
+        if (r.expiry <= block.timestamp) revert AlreadyExpired();
         // Otherwise somebody with a stolen key could lock money for thousands of years.
         if (r.expiry > block.timestamp + maxTerm) revert TooLong();
         _spend(r.node, r.payee, r.left);

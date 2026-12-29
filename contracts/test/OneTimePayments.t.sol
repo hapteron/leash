@@ -123,6 +123,13 @@ contract OneTimePaymentsTest is LeashTest {
         assertEq(vault.reserved(), 0);
     }
 
+    /// @dev The shortest payment that the vault accepts can be collected in the second in which it is made.
+    function test_the_shortest_payment_can_be_collected() public {
+        expiry = uint40(block.timestamp + 1);
+        _collect(_reserve(3e6), SHOP, 3e6, SECRET);
+        assertEq(usd.balanceOf(SHOP), 3e6);
+    }
+
     function test_the_shop_can_give_a_payment_back() public {
         bytes32 id = _reserve(3e6);
         vm.prank(SHOP);

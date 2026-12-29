@@ -13,7 +13,7 @@ import {
   type Hex,
 } from 'viem'
 import { leashAbi } from './abi.ts'
-import { HashChains } from './hash-chains.ts'
+import { HashChains, shapeOf } from './hash-chains.ts'
 import { ACCOUNT, Place, accountOf, checkAccount, isPostQuantum, newSecret, paymentHashOf, type ForwardRequest } from './keys.ts'
 
 /** Which vault. The factory that made it is also where its other contracts come from. */
@@ -33,12 +33,50 @@ export type SignedRequest = {
   since: bigint
 }
 
+/** A request that nobody has signed yet: see `Vault.prepare`. */
+export type PreparedRequest = Omit<SignedRequest, 'signature'>
+
 /** To store a request before it is sent, or to give it to somebody else. */
-export const requestToJson = (signed: SignedRequest): string =>
+export const requestToJson = (signed: SignedRequest | PreparedRequest): string =>
   JSON.stringify(signed, (_, value) => (typeof value === 'bigint' ? `${value}n` : value))
 
-export const requestFromJson = (json: string): SignedRequest =>
-  JSON.parse(json, (_, value) => (typeof value === 'string' && /^\d+n$/.test(value) ? BigInt(value.slice(0, -1)) : value))
+/** Throws a `TypeError` or a `SyntaxError` if this is not the text of a signed request to a vault. Whether it is valid is not checked here. */
+export function requestFromJson(json: string): SignedRequest {
+  const { signature, ...prepared } = read(json)
+  if (!isHex(signature)) throw new TypeError('this is not a signed request')
+  return { ...prepared, signature }
+}
+
+/** The same for a request that nobody has signed yet. */
+export function preparedFromJson(json: string): PreparedRequest {
+  const { signature, ...prepared } = read(json)
+  if (signature !== undefined) throw new TypeError('this request is signed already')
+  return prepared
+}
+
+const isHex = (x: unknown): x is Hex => typeof x === 'string' && /^0x([0-9a-f]{2})*$/i.test(x)
+
+function read(json: string): PreparedRequest & { signature?: unknown } {
+  const isAccount = (x: unknown): x is Address => isHex(x) && x.length === 42
+  const isNumber = (x: unknown, bits: bigint) => typeof x === 'bigint' && x >= 0n && x < 1n << bits
+  const text = JSON.parse(json, (_, value) =>
+    typeof value === 'string' && /^\d+n$/.test(value) ? BigInt(value.slice(0, -1)) : value,
+  ) as Partial<SignedRequest> | null
+  const { request, signature, authorities, since } = text ?? {}
+  const { from, to, value, gas, nonce, deadline, data } = (request ?? {}) as Partial<ForwardRequest>
+  const isRequest =
+    [from, to].every(isAccount) &&
+    [value, gas, nonce].every((x) => isNumber(x, 256n)) &&
+    isNumber(Number.isInteger(deadline) ? BigInt(deadline!) : undefined, 48n) &&
+    isHex(data) &&
+    Array.isArray(authorities) &&
+    authorities.every(isHex) &&
+    isNumber(since, 64n)
+  if (!isRequest) throw new TypeError('this is not a request')
+  if (!isKnown(data)) throw new TypeError('this request makes a call that this program does not know')
+  const content = { from, to, value, gas, nonce, deadline, data } as ForwardRequest
+  return { request: content, signature, authorities, since: since! }
+}
 
 const places = new Map<string, Place>()
 
@@ -95,18 +133,19 @@ export class Draft {
     return payment
   }
 
-  /** Reserve money for a stream of `chainLength * 2^treeHeight` units. Keep the result: all payments are made from it. */
-  reserveStream(s: {
-    payee: Address
-    price: bigint
-    expiry: number
-    chainLength: number
-    treeHeight: number
-    seed?: Hex
-  }): HashChains {
+  /**
+   * Reserve money for a stream of so many units, or up to one of a hundred more: see `shapeOf`. Instead of `units`, the form of the
+   * chains can be given, for `chainLength * 2^treeHeight` units. Keep the result: all payments are made from it.
+   */
+  reserveStream(
+    s: { payee: Address; price: bigint; expiry: number; seed?: Hex } & (
+      { units: number } | { chainLength: number; treeHeight: number }
+    ),
+  ): HashChains {
     const salt = newSecret()
-    const chains = new HashChains(reservationId(this.vault, this.node, salt), s.seed ?? newSecret(), s.chainLength, s.treeHeight)
-    const args = [this.node, salt, s.payee, s.price, s.expiry, s.chainLength, s.treeHeight, chains.root] as const
+    const { chainLength, treeHeight } = 'units' in s ? shapeOf(s.units) : s
+    const chains = new HashChains(reservationId(this.vault, this.node, salt), s.seed ?? newSecret(), chainLength, treeHeight)
+    const args = [this.node, salt, s.payee, s.price, s.expiry, chainLength, treeHeight, chains.root] as const
     this.#add(encodeFunctionData({ abi: leashAbi, functionName: 'reserveStream', args }))
     return chains
   }
@@ -209,6 +248,16 @@ export function isNested(part: Hex): boolean {
   return call?.functionName === 'tryMulticall' || (call?.functionName === 'multicall' && call.args[0].some(isNested))
 }
 
+/**
+ * Whether all calls are calls of the vault. Calls can contain calls, and each level costs the time to read all levels below it once
+ * more. No draft needs more than a few `levels`, but a stranger could send hundreds of them.
+ */
+export function isKnown(data: Hex, levels = 8): boolean {
+  const call = levels > 0 ? decode(data) : undefined
+  const parts = call?.functionName === 'tryMulticall' ? call.args[1] : call?.functionName === 'multicall' ? call.args[0] : []
+  return call !== undefined && parts.every((part) => isKnown(part, levels - 1))
+}
+
 function decode(data: Hex) {
   try {
     return decodeFunctionData({ abi: leashAbi, data })
@@ -222,19 +271,27 @@ export const authoritiesOf = (drafts: readonly Draft[]): Hex[] => [
 ]
 
 /**
- * Describe in words what a request does, one line for each call. Show this to a person before they sign. Calls name accounts by
- * their addresses. With the authorities of the draft, the words also say what kind of key is behind an address.
+ * Describe in words what a request does, one line for each call, and until when it can be carried out. Show this to a person before they
+ * sign. Calls name accounts by their addresses. With the authorities of the draft, the words also say what kind of key is behind an
+ * address.
  */
 export function explain(
   vault: VaultId,
-  { to, data }: Pick<ForwardRequest, 'to' | 'data'>,
+  { to, data, deadline, nonce }: Pick<ForwardRequest, 'to' | 'data'> & Partial<Pick<ForwardRequest, 'deadline' | 'nonce'>>,
   money: { symbol: string; decimals: number },
   authorities: readonly Hex[] = [],
 ): string[] {
+  const time = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+  if (deadline !== undefined) {
+    const number = nonce === undefined ? '' : `, as number ${nonce} of this account, after all requests with lower numbers`
+    return [...explain(vault, { to, data }, money, authorities), `this can be carried out until ${time(deadline)}${number}`]
+  }
   if (!isAddressEqual(to, vault.address)) return [`call another contract, ${to}, with ${data}`]
   const linesOf = (part: Hex) => explain(vault, { to, data: part }, money, authorities)
-  const amount = (x: bigint) => `${formatUnits(x, money.decimals)} ${money.symbol}`
-  const time = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+  const amount = (x: bigint) => {
+    const [whole, ...rest] = formatUnits(x, money.decimals).split('.')
+    return `${[whole!.replace(/\B(?=(\d{3})+$)/g, ','), ...rest].join('.')} ${money.symbol}`
+  }
   const limits = (cap: bigint, floor: bigint, expiry: number) =>
     `at most ${amount(cap)} and at least ${amount(floor)} per epoch, until ${time(expiry)}`
   const who = (account: Address) => {
@@ -270,7 +327,11 @@ export function explain(
     case 'setLimits':
       return [`set the limits of node ${call.args[1]}: ${limits(call.args[2], call.args[3], call.args[4])}`]
     case 'setAuthority':
-      return [`give node ${call.args[1]} to ${who(call.args[2])}`]
+      return [
+        BigInt(call.args[1]) === 0n
+          ? `make ${who(call.args[2])} the owner of the vault, who can withdraw all free money`
+          : `give node ${call.args[1]} to ${who(call.args[2])}`,
+      ]
     case 'setStopHash':
       return [`stop node ${call.args[1]} from now on only with the secret that has the hash ${call.args[2]}`]
     case 'restrictPayees':

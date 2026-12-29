@@ -512,7 +512,8 @@ abstract contract BudgetModel is LeashTest {
         uint256 a = _someAmount(v);
         address payee = _somePayee(v);
         uint256 x = block.timestamp + _upTo(_oneIn(3) ? c.period : term);
-        if (_oneIn(8)) x = _oneIn(3) ? _someExpiry() : block.timestamp + term + _upTo(1);
+        // the shortest and the longest time, and one second too little or too much
+        if (_oneIn(8)) x = _oneIn(3) ? _someExpiry() : block.timestamp + (_oneIn(2) ? 0 : term) + _upTo(1);
         if (x > MAX32) x = MAX32;
         bytes32 s = bytes32(++salt);
         bytes32 id = vault.reservationId(v, s);
@@ -529,7 +530,7 @@ abstract contract BudgetModel is LeashTest {
                 Leash.reserveStream, (uint32(v), s, payee, uint80(r.price), uint40(x), uint16(r.chainLength), 0, root)
             );
         }
-        bool want = _spendFits(v, a, payee) && x <= block.timestamp + term;
+        bool want = _spendFits(v, a, payee) && x > block.timestamp && x <= block.timestamp + term;
         (bool done, bytes memory why) = _act(_auth(v), data);
         _same(oneTime ? "reserveOneTime" : "reserveStream", done, want, why);
         if (!done) return;

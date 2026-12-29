@@ -17,6 +17,7 @@ import {
   walletKey,
   type Buyer,
   type Draft,
+  type Relayer,
   type Seller,
   type SellerRequirements,
   type Settings,
@@ -49,6 +50,15 @@ export const refused = (job: Promise<unknown>, why: RegExp) =>
 export const balance = (who: Address) => env.usd.read.balanceOf([who])
 export const limits = (cap: bigint, floor = 0n) => ({ cap: cap * USD, floor: floor * USD, expiry: later() + 30 * DAY })
 export const account = (key: Signer) => accountOf(signersOf(vault), key.authority)
+
+export type Write = Parameters<typeof env.relayer.writeContract>[0]
+/** A relayer like the wallet of a browser, which signs its transactions and counts them. `write` is what it does with a call. */
+export const walletWith = (write: (call: Write) => Promise<Hex>): Relayer =>
+  ({
+    ...env.relayer,
+    account: { address: env.relayer.account.address, type: 'json-rpc' },
+    writeContract: (call: Write) => write({ ...call, account: env.relayer.account } as Write),
+  }) as Relayer
 
 export async function newVault(salt: Hex, owner = root): Promise<Vault> {
   const made = await Vault.create(env.factory, settings, owner.authority, salt, env.reader, env.relayer)

@@ -44,6 +44,16 @@ export function positionOf(units: number, chainLength: number): { chain: number;
   return { chain, link: units - chain * chainLength }
 }
 
+/**
+ * Chains for at least this many units, and at most one of a hundred more. The number of chains is a power of two, so not every number is
+ * possible. They are short enough that a claim costs little.
+ */
+export function shapeOf(units: number): { chainLength: number; treeHeight: number } {
+  if (!(Number.isInteger(units) && units >= 1 && units <= 2 ** 31)) throw new RangeError('a stream has 1 to 2^31 units')
+  const treeHeight = Math.max(0, Math.ceil(Math.log2(units / 256)))
+  return { chainLength: Math.ceil(units / 2 ** treeHeight), treeHeight }
+}
+
 /** The buyer's side: every payment of one stream, computed in advance. */
 export class HashChains implements StreamCommitment {
   readonly id: Hex

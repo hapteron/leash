@@ -113,6 +113,28 @@ contract VaultTest is LeashTest {
         assertEq(vault.available(v), 0);
     }
 
+    function _limits(uint256 v, uint256 cap, uint256 floor) private view returns (bytes memory) {
+        return abi.encodeCall(IActions.setLimits, (uint32(v), uint80(cap), uint80(floor), uint32(block.timestamp + 1 days)));
+    }
+
+    /// @dev Limits can be wrong in themselves, or the floors of the children can be higher than the new floor. The error says which, and
+    /// names the node whose floor is too low.
+    function test_the_error_says_what_is_wrong_with_limits() public {
+        _addNode(agent, agent, 10e6, 8e6);
+        bytes memory bad = abi.encodeWithSelector(Leash.BadLimits.selector);
+        _fails(0, _limits(agent, 20e6, 20e6 + 1), bad);
+        _fails(0, _limits(0, 100e6, 100e6 - 1), bad);
+        bytes memory agentTooLow = abi.encodeWithSelector(Leash.ChildFloorsTooHigh.selector, agent);
+        bytes memory rootTooLow = abi.encodeWithSelector(Leash.ChildFloorsTooHigh.selector, 0);
+        _fails(0, _limits(agent, 50e6, 8e6 - 1), agentTooLow);
+        _fails(agent, _addNodeAction(agent, 20e6, 12e6 + 1, block.timestamp + 1 days, Key(false, 77), "new"), agentTooLow);
+        _fails(0, _limits(0, 20e6 - 1, 20e6 - 1), rootTooLow);
+        _fails(0, _limits(agent, 200e6, 100e6 + 1), rootTooLow);
+        // exactly as much as the children have is enough
+        _do(0, _limits(agent, 50e6, 8e6));
+        _do(0, _limits(0, 8e6, 8e6));
+    }
+
     // ---------------------------------------------------------------- money
 
     function test_a_plain_transfer_is_a_deposit() public {
@@ -189,6 +211,31 @@ contract VaultTest is LeashTest {
         _fails(0, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, 1, last + 1, 0)), tooLong);
         _do(0, abi.encodeCall(IActions.reserveStream, (SHOP, 1, last, 1, 0, 0)));
         _do(0, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, 1, last, 0)));
+    }
+
+    /// @dev Otherwise the money would be locked until somebody releases it, for a payment that nobody can ever collect.
+    function test_no_reservation_has_expired_already_when_it_is_made() public {
+        bytes memory no = abi.encodeWithSelector(Leash.AlreadyExpired.selector);
+        uint40[3] memory past = [uint40(block.timestamp), uint40(block.timestamp - 1), 0];
+        for (uint256 i; i < past.length; ++i) {
+            _fails(agent, abi.encodeCall(IActions.reserveStream, (SHOP, 1, past[i], 1, 0, 0)), no);
+            _fails(agent, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, 1, past[i], 0)), no);
+        }
+        _do(agent, abi.encodeCall(IActions.reserveStream, (SHOP, 1, uint40(block.timestamp + 1), 1, 0, 0)));
+        _do(agent, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, 1, uint40(block.timestamp + 1), 0)));
+    }
+
+    function test_a_vault_that_reserves_nothing() public {
+        Leash.Settings memory s = _settings();
+        s.maxTerm = 0;
+        vault = _create(s);
+        _fund(100e6);
+        bytes4[2] memory no = [Leash.AlreadyExpired.selector, Leash.TooLong.selector];
+        for (uint256 i; i < no.length; ++i) {
+            uint40 expiry = uint40(block.timestamp + i);
+            _fails(0, abi.encodeCall(IActions.reserveStream, (SHOP, 1, expiry, 1, 0, 0)), abi.encodeWithSelector(no[i]));
+            _fails(0, abi.encodeCall(IActions.reserveOneTimePayment, (SHOP, 1, expiry, 0)), abi.encodeWithSelector(no[i]));
+        }
     }
 
     /// @dev Without the guard, the receiver would have its own payment counted as a deposit.
@@ -276,6 +323,25 @@ contract VaultTest is LeashTest {
         }
     }
 
+    /// @dev Whoever reads the error has to look at the node that was stopped or has expired, and not at one below it.
+    function test_the_error_names_the_node_that_is_not_active() public {
+        uint256 child = _addNode(agent, agent, 10e6, 0);
+        uint256 last = _addNode(child, child, 10e6, 0);
+        bytes memory action = _addNodeAction(child, 1e6, 0, block.timestamp + 1 days, Key(false, 78), "new");
+        bytes memory no = abi.encodeWithSelector(Leash.NotActive.selector, agent);
+        uint256 snapshot = vm.snapshotState();
+        for (uint256 i; i < 2; ++i) {
+            if (i == 0) vault.stopWithSecret(agent, bytes32(agent));
+            else _do(0, abi.encodeCall(IActions.setLimits, (uint32(agent), 50e6, 20e6, uint32(block.timestamp))));
+            _fails(0, action, no);
+            _fails(child, action, no);
+            _fails(child, abi.encodeCall(IActions.restrictPayees, (uint32(last), true)), no);
+            _fails(child, abi.encodeCall(IActions.stopNode, (uint32(last))), no);
+            _fails(last, _pay(SHOP, 1), no);
+            vm.revertToState(snapshot);
+        }
+    }
+
     /// @dev Everybody can read the hashes, and an agent chooses those of the nodes that it adds. If it could copy one and somebody then
     /// stopped its node with the secret that fits, everybody would know a secret that is worth much more.
     function test_a_copied_hash_does_not_fit_elsewhere() public {
@@ -316,7 +382,7 @@ contract VaultTest is LeashTest {
     }
 
     function test_emergency_withdrawal_without_any_working_key() public {
-        bytes32 id = _do(agent, abi.encodeCall(IActions.reserveStream, (SHOP, 1e6, uint40(block.timestamp), 5, 0, 0)));
+        bytes32 id = _do(agent, abi.encodeCall(IActions.reserveStream, (SHOP, 1e6, uint40(block.timestamp + 1), 5, 0, 0)));
         vm.etch(PRECOMPILE, "");
         vault.stopWithSecret(0, ROOT_STOP_SECRET);
         vm.expectRevert(Leash.BadSecret.selector);
@@ -326,6 +392,7 @@ contract VaultTest is LeashTest {
         assertEq(usd.balanceOf(EMERGENCY_ADDRESS), 995e6);
         assertEq(vault.reserved(), 5e6, "reservations stay with their payees");
         // what is released later can be withdrawn in the same way
+        vm.warp(block.timestamp + 1);
         vault.release(id);
         vault.emergencyWithdraw(EMERGENCY_SECRET);
         assertEq(usd.balanceOf(EMERGENCY_ADDRESS), 1000e6);

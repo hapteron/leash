@@ -1,4 +1,5 @@
 import {
+  bytesToHex,
   decodeFunctionData,
   encodeAbiParameters,
   encodeFunctionData,
@@ -9,33 +10,49 @@ import {
   parseEventLogs,
   size,
   toBytes,
+  zeroAddress,
   type Address,
   type Hex,
   type PublicClient,
   type TransactionReceipt,
 } from 'viem'
 import { factoryAbi, forwarderAbi, leashAbi, signersAbi } from './abi.ts'
-import { costOfData, isRefusal, random, reasonOf, transact, type Relayer } from './calls.ts'
+import { BLOCKS_AT_ONCE, TURNS, costOfData, found, random, shortly, sleep, transact, type Relayer } from './calls.ts'
+import { isOfVault, isRefusal, nameOf, reasonOf } from './errors.ts'
 import type { PaymentChecker } from './hash-chains.ts'
-import { accountOf, creationsOf, signRequest, typedRequest, type Creation, type ForwardRequest, type Signer } from './keys.ts'
+import {
+  Group,
+  accountOf,
+  creationsOf,
+  membersOf,
+  signRequest,
+  typedRequest,
+  type Creation,
+  type ForwardRequest,
+  type RequestSigner,
+  type Signer,
+} from './keys.ts'
 import {
   Draft,
   authoritiesOf,
   dataOf,
   forwarderOf,
+  isKnown,
   isNested,
   partsOf,
   signersOf,
   type SignedRequest,
+  type PreparedRequest,
   type VaultId,
 } from './request.ts'
 import { readTree, type Tree } from './tree.ts'
+import { upToDate } from './up-to-date.ts'
 
 export type Settings = {
   token: Address
   emergencyAddress: Address
   period: number
-  /** How many seconds a reservation may last. With 0, anyone can release a reservation at once. */
+  /** How many seconds a reservation may last. With 0, nothing can be reserved. */
   maxTerm: number
   maxDepth: number
   pqOnly: boolean
@@ -57,11 +74,18 @@ export type Settings = {
  */
 export type Outcome = { receipt?: TransactionReceipt; refused?: string; error?: unknown }
 
-/** The vault has refused something. The message is its reason, such as "OverCap 3". */
-export class RefusedByVault extends Error {}
+/** The vault has refused something. The message is what it says, such as "OverCap 3", and `reason` is the first word of it. */
+export class RefusedByVault extends Error {
+  override readonly name = 'RefusedByVault'
+  readonly reason: string
+  constructor(message: string) {
+    super(message)
+    this.reason = message.split(' ')[0]!
+  }
+}
 
 const asRefusal = (error: unknown): never => {
-  throw isRefusal(error) ? new RefusedByVault(reasonOf(error), { cause: error }) : error
+  throw isRefusal(error) ? new RefusedByVault(reasonOf(error)) : error
 }
 
 /**
@@ -70,14 +94,35 @@ const asRefusal = (error: unknown): never => {
  * the two can be carried out.
  */
 export class UnknownOutcome extends Error {
+  override readonly name = 'UnknownOutcome'
   readonly signed: SignedRequest
   /** Where the draft is in the request, which can contain drafts of others too. */
   readonly position: number
+  /** Why the vault would refuse it now, such as "OverCap", if this is known. It may be carried out later all the same. */
+  readonly reason: string | undefined
+  /**
+   * The transaction in which the number of the request was used, if it does not show for what. This happens if a contract has submitted the
+   * request, together with others for example. If you have signed only one request with this number, it was carried out there.
+   */
+  readonly transaction: Hex | undefined
 
-  constructor(signed: SignedRequest, position: number, why: string, cause: unknown) {
+  constructor(
+    signed: SignedRequest,
+    position: number,
+    why: string,
+    cause: unknown,
+    { refused, transaction }: { refused?: string; transaction?: Hex } = {},
+  ) {
     super(`this request ${why}`, { cause })
     this.signed = signed
     this.position = position
+    this.reason = refused?.split(' ')[0]
+    this.transaction = transaction
+  }
+
+  /** What Node prints. Otherwise, this would be the whole interface of the contract, which is part of the errors of viem. */
+  [Symbol.for('nodejs.util.inspect.custom')](): string {
+    return `${this.stack}\n  because of: ${reasonOf(this.cause)}`
   }
 }
 
@@ -105,13 +150,11 @@ const MAX_CALLS = 100
 const MAX_BYTES = 100_000
 /** A draft with more calls than this is sent alone, so that the others do not need as much gas. */
 const MANY_CALLS = 10
-/** In how many blocks to look for an event at once. Many nodes do not search in more. */
-const BLOCKS_AT_ONCE = 100n
 /** How many blocks a node may be behind another one. */
 const BLOCKS_BEHIND = 50n
 /** In how many blocks to look at most. The block in `since` is not signed, so a stranger can write anything there. */
 const MOST_BLOCKS = 10_000n
-/** How often to sign again if the number of a request was used for something else in the meantime. */
+/** How often to try a request that was refused for no reason, and how often to sign again if its number was used in the meantime. */
 const ATTEMPTS = 5
 
 /**
@@ -129,15 +172,25 @@ export class Vault implements VaultId {
   readonly address: Address
   readonly factory: Address
   readonly chainId: number
+  /** The answers of this reader are never older than the last transaction whose receipt it has seen. See `upToDate`. */
   readonly reader: PublicClient
-  readonly relayer: Relayer
+  readonly #relayer: Relayer | undefined
 
-  constructor(factory: Address, address: Address, reader: PublicClient, relayer: Relayer) {
+  /** Without a relayer, it can read, sign, and find out what became of requests that others submit. */
+  constructor(factory: Address, address: Address, reader: PublicClient, relayer?: Relayer) {
+    const chain = relayer?.chain ?? reader.chain
+    if (!chain) throw new Error('the reader does not say which chain this is')
+    if (reader.chain && reader.chain.id !== chain.id) throw new Error('the reader and the relayer are on different chains')
     this.factory = factory
     this.address = address
-    this.chainId = relayer.chain.id
-    this.reader = reader
-    this.relayer = relayer
+    this.chainId = chain.id
+    this.reader = upToDate(reader)
+    this.#relayer = relayer
+  }
+
+  get relayer(): Relayer {
+    if (!this.#relayer) throw new Error('this vault has no relayer, which would send transactions and pay for gas')
+    return this.#relayer
   }
 
   /**
@@ -150,9 +203,10 @@ export class Vault implements VaultId {
     settings: Settings,
     owner: Uint8Array,
     salt: Hex,
-    reader: PublicClient,
+    client: PublicClient,
     relayer: Relayer,
   ): Promise<Vault> {
+    const reader = upToDate(client)
     await create(factory, [owner], reader, relayer)
     const call = { address: factory, abi: factoryAbi, args: [settings, accountOf(signersOf({ factory }), owner), salt] } as const
     const vault = new Vault(factory, await reader.readContract({ ...call, functionName: 'predict' }), reader, relayer)
@@ -178,8 +232,12 @@ export class Vault implements VaultId {
     return this.reader.readContract({ address: this.address, abi: leashAbi, functionName: 'size' })
   }
 
-  node(id: number) {
-    return this.reader.readContract({ address: this.address, abi: leashAbi, functionName: 'node', args: [BigInt(id)] })
+  /** One node, as the contract stores it. If there is none with this number, or not yet, this throws `RefusedByVault`. */
+  async node(id: number) {
+    const call = { address: this.address, abi: leashAbi, functionName: 'node', args: [BigInt(id)] } as const
+    const node = await this.reader.readContract(call)
+    if (isAddressEqual(node.authority, zeroAddress)) throw new RefusedByVault(`NoSuchNode ${id}`)
+    return node
   }
 
   /** The only token that budgets are counted in. */
@@ -187,6 +245,7 @@ export class Vault implements VaultId {
     return this.reader.readContract({ address: this.address, abi: leashAbi, functionName: 'token' })
   }
 
+  /** If there is no such reservation, or not yet, its `kind` is 0. Otherwise it is 1 for a one-time payment and 2 for a stream. */
   reservation(id: Hex) {
     return this.reader.readContract({ address: this.address, abi: leashAbi, functionName: 'reservation', args: [id] })
   }
@@ -254,13 +313,41 @@ export class Vault implements VaultId {
   }
 
   /**
+   * Make sure that a request is not carried out any more, for example after an `UnknownOutcome`. This uses up its number with an empty
+   * request, so `key` has to be the same. The answer is the receipt if the draft was carried out before after all, or undefined if it
+   * never will be. If this fails, for example because there is no connection, you can repeat it.
+   */
+  async cancel(
+    key: Signer,
+    { signed, position }: Pick<UnknownOutcome, 'signed' | 'position'>,
+  ): Promise<TransactionReceipt | undefined> {
+    const { from, nonce } = signed.request
+    if (!isAddressEqual(accountOf(signersOf(this), key.authority), from)) throw new Error('another key has signed this request')
+    const isRefused = (e: unknown) => {
+      if (!(e instanceof RefusedByVault)) throw e
+      return undefined
+    }
+    await this.send(key, this.draft(0), { nonce }).catch(isRefused) // refused if the number was used already
+    return this.resume({ signed, position }).catch(isRefused)
+  }
+
+  /**
    * Sign without sending. The requests of one account have numbers and are carried out in this order, so only the next one
    * can be sent. If its call fails, it is not used up, and can be sent again until its deadline.
    */
   async sign(key: Signer, drafts: Draft | readonly Draft[], options: SignOptions = {}): Promise<SignedRequest> {
+    const prepared = await this.prepare(key.authority, drafts, options)
+    return { ...prepared, signature: await signRequest(signersOf(this), key, typed(this, prepared)) }
+  }
+
+  /**
+   * The same request without a signature. `refusal` says whether the vault would carry it out. Those who should sign it can do this on other
+   * computers, without a connection: see `approve` and `withApprovals`.
+   */
+  async prepare(authority: Uint8Array, drafts: Draft | readonly Draft[], options: SignOptions = {}): Promise<PreparedRequest> {
     const all: readonly Draft[] = drafts instanceof Draft ? [drafts] : drafts
     if (!all.every((d) => sameVault(d.vault, this))) throw new Error('one signature is for one vault')
-    const from = accountOf(signersOf(this), key.authority)
+    const from = accountOf(signersOf(this), authority)
     const [next, block] = await Promise.all([this.nonceOf(from), this.reader.getBlock()])
     const { nonce = next } = options
     if (nonce < next) throw new RefusedByVault('NonceUsed')
@@ -276,8 +363,7 @@ export class Vault implements VaultId {
       deadline: Number(block.timestamp) + (options.lifetime ?? 600),
       data: dataOf(all, gasEach),
     }
-    const signature = await signRequest(signersOf(this), key, typedRequest(this.chainId, forwarderOf(this), request))
-    return { request, signature, authorities: authoritiesOf(all), since: block.number }
+    return { request, authorities: authoritiesOf(all), since: block.number }
   }
 
   /**
@@ -290,36 +376,59 @@ export class Vault implements VaultId {
     return this.#submit(signed, true)
   }
 
+  /**
+   * What became of a request that somebody else submits, such as a service that pays for the gas. Nothing is sent, and this needs no
+   * relayer. The answer is the same as that of `submit`: before the deadline, a request that was not carried out is an `UnknownOutcome`.
+   */
+  async outcome(signed: SignedRequest): Promise<Outcome[]> {
+    this.#check(signed)
+    return this.#lookUp(signed, true, ATTEMPTS, new Error('nobody has submitted it yet'))
+  }
+
   /** `shared`: whether others may have the request already. */
-  async #submit(signed: SignedRequest, shared: boolean): Promise<Outcome[]> {
-    const { request } = signed
-    const all = (outcome: Outcome) => partsOf(request.data).map(() => outcome)
+  async #submit(signed: SignedRequest, shared: boolean, attempt = 1): Promise<Outcome[]> {
     try {
       await this.#createAccounts(signed)
       return this.#outcomes(await this.#execute(signed, () => (shared = true)), signed)
     } catch (cause) {
-      const unknown = (why: string) =>
-        partsOf(request.data).map((_, i): Outcome => ({ error: new UnknownOutcome(signed, i, why, cause) }))
-      try {
-        const reasons = shared ? undefined : await this.#reasons(signed)
-        // Ask for the number after the reasons, because the request can be carried out while this looks for them.
-        const { number, timestamp } = await this.reader.getBlock()
-        if ((await this.nonceOf(request.from, number)) > request.nonce) {
-          const use = await this.#useOf(signed, number)
-          if (use?.by === 'this') return this.#outcomes(await this.reader.getTransactionReceipt({ hash: use.hash }), signed)
-          // If nobody else has it, and nothing is found since it was signed, the number was used before.
-          if (use?.by === 'another' || (!use && !shared)) return all({ refused: 'NonceUsed' })
-          const where = use ? `in transaction ${use.hash}, which does not show for what` : 'in a transaction that was not found'
-          return unknown(`may have been carried out: its number was used ${where}`)
-        }
-        if (reasons) return reasons.map((refused) => (refused === undefined ? { error: cause } : { refused }))
-        if (BigInt(request.deadline) < timestamp) return all({ refused: 'Expired' })
-        // Others can send it again, whatever the reason was. Only its deadline ends this.
-        const [why = reasonOf(cause)] = (await this.#reasons(signed)).filter((r) => r !== undefined)
-        return unknown(`was not carried out until now, but it may still be until its deadline: ${why}`)
-      } catch {
-        return shared ? unknown(`may have been carried out: ${reasonOf(cause)}`) : all({ error: cause })
+      return this.#lookUp(signed, shared, attempt, cause)
+    }
+  }
+
+  /** What became of a request after this has happened. If nothing is wrong with it, it is submitted again, up to `ATTEMPTS` times. */
+  async #lookUp(signed: SignedRequest, shared: boolean, attempt: number, cause: unknown): Promise<Outcome[]> {
+    const { request } = signed
+    const all = (outcome: Outcome) => partsOf(request.data).map(() => outcome)
+    const unknown = (why: string, transaction?: Hex, reasons: readonly (string | undefined)[] = []) =>
+      partsOf(request.data).map((_, i): Outcome => {
+        const words = `${why}: ${reasons[i] ?? reasonOf(cause)}`
+        return { error: new UnknownOutcome(signed, i, words, cause, { transaction, refused: reasons[i] }) }
+      })
+    try {
+      const reasons = await this.#reasons(signed)
+      // Ask for the number after the reasons, because the request can be carried out while this looks for them.
+      const { number, timestamp } = await this.reader.getBlock()
+      if ((await this.nonceOf(request.from, number)) > request.nonce) {
+        const use = await this.#useOf(signed, number)
+        if (use?.by === 'this') return this.#outcomes(await this.#receipt(use.hash), signed)
+        // If nobody else has it, and nothing is found since it was signed, the number was used before.
+        if (use?.by === 'another' || (!use && !shared)) return all({ refused: 'NonceUsed' })
+        const where = use ? `in transaction ${use.hash}, which does not show for what` : 'in a transaction that was not found'
+        return unknown(`may have been carried out, because its number was used ${where}`, use?.hash)
       }
+      const wasRefused = isRefusal(cause) || cause instanceof RefusedByVault
+      if (reasons.includes(undefined) && (shared || wasRefused) && attempt < ATTEMPTS) {
+        // Nothing is wrong with it now. The node that refused it may not have had the last block, or another transaction of the
+        // relayer took the place of this one. It is carried out once, however often it is sent.
+        await sleep(shortly(this.reader))
+        return this.#submit(signed, shared, attempt + 1)
+      }
+      if (!shared) return reasons.map((refused) => (refused === undefined ? { error: cause } : { refused }))
+      if (BigInt(request.deadline) < timestamp) return all({ refused: 'Expired' })
+      // Others can send it again, whatever the reason was. Only its deadline ends this.
+      return unknown('was not carried out until now, but it may still be until its deadline', undefined, reasons)
+    } catch {
+      return shared ? unknown('may have been carried out') : all({ error: cause })
     }
   }
 
@@ -327,8 +436,8 @@ export class Vault implements VaultId {
    * What a request would be refused for now, or undefined if it would be carried out. Nothing is sent. This does not say what the
    * request costs the relayer, who also pays for the accounts of new keys: they are in `signed.authorities`.
    */
-  async refusal(signed: SignedRequest): Promise<string | undefined> {
-    this.#check(signed)
+  async refusal(signed: SignedRequest | PreparedRequest): Promise<string | undefined> {
+    this.#check(signed, false)
     const reasons = await this.#reasons(signed)
     return reasons.includes(undefined) ? undefined : reasons[0]
   }
@@ -337,7 +446,7 @@ export class Vault implements VaultId {
   async find(signed: SignedRequest): Promise<TransactionReceipt | undefined> {
     this.#check(signed)
     const use = await this.#useOf(signed, await this.reader.getBlockNumber({ cacheTime: 0 }))
-    return use?.by === 'this' ? this.reader.getTransactionReceipt({ hash: use.hash }) : undefined
+    return use?.by === 'this' ? this.#receipt(use.hash) : undefined
   }
 
   /**
@@ -351,7 +460,13 @@ export class Vault implements VaultId {
     if (reason) throw new RefusedByVault(reason)
     await create(this.factory, draft.authorities, this.reader, this.relayer)
     const { functionName, args } = decodeFunctionData({ abi: leashAbi, data: draft.data })
-    return this.#call(functionName, args ?? [])
+    return this.#call(functionName, args ?? [], true)
+  }
+
+  /** The numbers of the nodes that a transaction has added to this vault. */
+  addedNodes(receipt: TransactionReceipt): number[] {
+    const events = parseEventLogs({ abi: leashAbi, logs: receipt.logs, eventName: 'NodeAdded' })
+    return events.filter((e) => isAddressEqual(e.address, this.address)).map((e) => Number(e.args.node))
   }
 
   // ---------------------------------------------------------------- open to anyone
@@ -385,24 +500,33 @@ export class Vault implements VaultId {
 
   // ---------------------------------------------------------------- how
 
-  #call(functionName: string, args: readonly unknown[]): Promise<TransactionReceipt> {
-    return transact(this.reader, this.relayer, { address: this.address, abi: leashAbi, functionName, args }).catch(asRefusal)
+  async #call(functionName: string, args: readonly unknown[], once = false): Promise<TransactionReceipt> {
+    const call = { address: this.address, abi: leashAbi, functionName, args }
+    return transact(this.reader, this.relayer, call, undefined, once).catch(asRefusal)
   }
 
-  #check({ request }: SignedRequest): void {
+  #check(signed: SignedRequest | PreparedRequest, needsSignature = true): void {
+    const { request } = signed
+    if (needsSignature && !('signature' in signed)) throw new Error('nobody has signed this request yet')
     if (!isAddressEqual(request.to, this.address)) throw new Error('this request is for another vault')
     if (request.value !== 0n) throw new Error('a vault takes no value')
     if (partsOf(request.data).some(isNested)) throw new Error('a list inside of another list')
+    if (!isKnown(request.data)) throw new Error('this request makes a call that this program does not know')
   }
 
   async #send(key: Signer, drafts: readonly Draft[], options: SignOptions): Promise<Outcome[]> {
     for (let attempt = 1; ; attempt++) {
       const outcomes = await this.#submit(await this.sign(key, drafts, options), false)
-      const again = outcomes.every((o) => o.refused === 'NonceUsed') && options.nonce === undefined && attempt < ATTEMPTS
+      const again = outcomes.every((o) => o.refused === 'NonceUsed') && options.nonce === undefined && attempt < TURNS
       if (!again) return outcomes
-      // This request can never be carried out, because its number is used up. Take the next one.
-      await new Promise((done) => setTimeout(done, this.reader.pollingInterval))
+      // This request can never be carried out, because another program with this key has used its number. Take the next one, but
+      // not at the same moment as the others.
+      await sleep(Number(random(10)))
     }
+  }
+
+  #receipt(hash: Hex): Promise<TransactionReceipt> {
+    return found(this.reader, () => this.reader.getTransactionReceipt({ hash }))
   }
 
   #execute({ request: { nonce: _, ...request }, signature }: SignedRequest, onSend: () => void): Promise<TransactionReceipt> {
@@ -428,32 +552,37 @@ export class Vault implements VaultId {
   }
 
   /** Why each part of a request would be refused now, and undefined for a part that would be carried out. */
-  async #reasons({ request: { nonce, ...request }, signature, authorities }: SignedRequest): Promise<(string | undefined)[]> {
+  async #reasons(signed: SignedRequest | PreparedRequest, attempt = 1): Promise<(string | undefined)[]> {
+    const { nonce, ...request } = signed.request
+    const signature = 'signature' in signed ? signed.signature : undefined
     const parts = partsOf(request.data)
     const all = (reason: string) => parts.map(() => reason)
-    const check = {
-      address: forwarderOf(this),
-      abi: forwarderAbi,
-      functionName: 'verify',
-      args: [{ ...request, signature }],
-    } as const
-    if (!(await this.reader.readContract(check))) {
+    const isGood = async (signature: Hex) => {
+      const args = [{ ...request, signature }] as const
+      return this.reader.readContract({ address: forwarderOf(this), abi: forwarderAbi, functionName: 'verify', args })
+    }
+    if (signature === undefined || !(await isGood(signature))) {
       const { number, timestamp } = await this.reader.getBlock()
       const next = await this.nonceOf(request.from, number)
       if (nonce !== next) return all(nonce < next ? 'NonceUsed' : 'NonceTooHigh')
       if (BigInt(request.deadline) < timestamp) return all('Expired')
-      // Signatures of wallets have 65 bytes. All others are checked by the contract that stands for the key.
-      const exists = size(signature) === 65 || (await this.reader.getCode({ address: request.from }))
-      return all(exists ? 'BadSignature' : 'NoSuchSigner')
+      if (signature !== undefined) {
+        // Signatures of wallets have 65 bytes. All others are checked by the contract that stands for the key.
+        const exists = size(signature) === 65 || (await this.reader.getCode({ address: request.from }))
+        return all(exists ? 'BadSignature' : 'NoSuchSigner')
+      }
     }
     // The forwarder does not say why a call failed, so each part is tried without it.
     const from = { account: forwarderOf(this), dataSuffix: request.from }
-    const creations = await this.#missing(request.data, authorities)
+    const creations = await this.#missing(request.data, signed.authorities)
     const reasons = await Promise.all(parts.map((data) => this.#reason(data, from, creations)))
     if (!reasons.includes(undefined)) return reasons
     // The others would be carried out, but maybe not with the gas of the request.
     const together = await this.#reason(request.data, from, creations, request.gas + costOfData(request.data))
-    return together === undefined ? reasons : all('TooLittleGas')
+    if (together === undefined) return reasons
+    // If the vault gives another reason, something has changed since the first question.
+    if (!isOfVault(together) || together === 'TooLittleGas') return all('TooLittleGas')
+    return attempt < ATTEMPTS ? this.#reasons(signed, attempt + 1) : all(together)
   }
 
   /** Why the vault would refuse a call, or undefined. The accounts in `creations` count as created. */
@@ -508,7 +637,7 @@ export class Vault implements VaultId {
       })
       const hash = events.find((e) => e.args.nonce === request.nonce)?.transactionHash
       if (!hash) continue
-      const { to, input } = await this.reader.getTransaction({ hash })
+      const { to, input } = await found(this.reader, () => this.reader.getTransaction({ hash }))
       // Anybody can carry out a request from inside of other calls. Only a transaction with a single request shows for certain which
       // one it was: it calls the forwarder itself, and no other request of the same account was carried out in it.
       const alone = events.filter((e) => e.transactionHash === hash).length === 1
@@ -533,6 +662,40 @@ export class Vault implements VaultId {
       return refused === undefined ? { receipt } : { refused }
     })
   }
+}
+
+const typed = (vault: VaultId, { request }: PreparedRequest) => typedRequest(vault.chainId, forwarderOf(vault), request)
+
+/** The signature of one key under a request of `Vault.prepare`. */
+export type Approval = { authority: Hex; signature: Hex }
+
+/** Sign a prepared request. This needs no connection. Look at what `explain` says about it before. */
+export async function approve(vault: VaultId, key: Signer, prepared: PreparedRequest): Promise<Approval> {
+  const signature = await signRequest(signersOf(vault), key, typed(vault, prepared))
+  return { authority: bytesToHex(key.authority), signature }
+}
+
+/** A prepared request with the signatures of enough keys. `authority` is that of the node: a key, or a `Group` of several. */
+export async function withApprovals(
+  vault: VaultId,
+  authority: Uint8Array,
+  prepared: PreparedRequest,
+  approvals: readonly Approval[],
+): Promise<SignedRequest> {
+  /** Answers with a signature that is there already. */
+  const standIn = (a: Uint8Array): Signer | undefined => {
+    const own = approvals.find((x) => x.authority === bytesToHex(a))
+    return own && ({ authority: a, signRequest: async () => own.signature } as unknown as RequestSigner)
+  }
+  const group = membersOf(authority)
+  const key = group
+    ? new Group(
+        group.need,
+        group.members.map((m) => standIn(m) ?? m),
+      )
+    : standIn(authority)
+  if (!key) throw new Error('the key of this node has not signed the request')
+  return { ...prepared, signature: await signRequest(signersOf(vault), key, typed(vault, prepared)) }
 }
 
 const min = (a: bigint, b: bigint): bigint => (a < b ? a : b)
@@ -605,15 +768,3 @@ async function create(
 /** Where `Signers` stores that an account is post-quantum. It is the first thing in its storage. */
 const slotOf = (account: Address): Hex =>
   keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [account, 0n]))
-
-// ---------------------------------------------------------------- names of errors
-
-const ERRORS = new Map(
-  leashAbi.flatMap((x) => {
-    if (x.type !== 'error') return []
-    return [[keccak256(toBytes(`${x.name}(${x.inputs.map((i) => i.type).join(',')})`)).slice(0, 10), x.name] as const]
-  }),
-)
-
-/** The error behind the first four bytes of an answer. Without an answer, the call had too little gas. */
-const nameOf = (err: Hex): string => ERRORS.get(err) ?? (err === '0x00000000' ? 'NoReason' : `reverted with ${err}`)

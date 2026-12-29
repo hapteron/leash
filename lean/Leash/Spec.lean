@@ -258,7 +258,8 @@ def step (t : Tree) (now : Nat) : Op → Option Tree
   | .stopWithSecret v => if v < t.size then some (t.doStop (t.epochAt now) v) else none
   | .pay v payee a => t.spend now v payee a
   | .reserve v payee a expiry oneTime =>
-    if expiry ≤ now + t.maxTerm then
+    -- Otherwise nobody could collect a one-time payment, and anybody could release a stream before its payee has claimed it.
+    if now < expiry ∧ expiry ≤ now + t.maxTerm then
       match t.spend now v payee a with
       | some t' => some { t' with
           reservationCount := t.reservationCount + 1

@@ -206,9 +206,10 @@ theorem step_reserve_some {t t' : Tree} {now v payee a expiry : Nat} {one : Bool
     · cases h
   · cases h
 
-/-- **No reservation lasts longer than the longest time that is allowed.** Afterwards anyone can release it. -/
+/-- **A reservation lasts for some time, but no longer than allowed.** So a one-time payment too can be collected at first
+(`reservation_always_pays`), and afterwards anyone can release what is left. -/
 theorem reserve_term {t t' : Tree} {now v payee a expiry : Nat} {one : Bool}
-    (h : t.step now (.reserve v payee a expiry one) = some t') : expiry ≤ now + t.maxTerm := by
+    (h : t.step now (.reserve v payee a expiry one) = some t') : now < expiry ∧ expiry ≤ now + t.maxTerm := by
   simp only [Tree.step] at h
   split at h
   · assumption
