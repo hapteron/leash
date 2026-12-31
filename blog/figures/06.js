@@ -38,7 +38,7 @@
       const [top, bottom] = this.querySelectorAll('.chain')
       ;[...top.children].forEach((e, k) => {
         e.innerHTML = square(k > this.paid ? 'free' : 'spent', k ? lime : '#000', tint) + `<span>${short(this.links[k])}</span>`
-        if (k) e.setAttribute('aria-label', `Send link ${k}, worth ${units(k)}`)
+        if (k) e.setAttribute('aria-label', `Send link ${k}, worth ${units(k)}. Its value begins with ${short(this.links[k])}`)
       })
       ;[...bottom.children].forEach((e, k) => {
         const [state, value] = seen[k] ?? [k <= this.paid ? 'spent' : 'free', k <= this.paid ? this.links[k] : undefined]

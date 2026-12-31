@@ -13,7 +13,7 @@
 <meta property="og:description" content="The steps of one payment of 50 cents, what a shop has to check before it delivers, and what has not been tried yet.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://leash.hapteron.org/blog/paying-with-x402/">
-<meta property="og:image" content="https://leash.hapteron.org/logo/social.png">
+<meta property="og:image" content="https://leash.hapteron.org/blog/paying-with-x402/card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -107,7 +107,7 @@
 <p>It costs 208,897 gas to reserve the money and 73,906 gas to collect it, <a href="https://github.com/hapteron/leash/blob/main/contracts/README.md#gas-costs">measured on a local chain</a>. On the testnet of X Layer, collecting cost 90,971 gas with the test USDT and 94,958 with the test USDC, because these coins are other contracts. For a report this may be fine. For thousands of small purchases it is too much, and the next part shows another way.</p>
 
 <h2>What was tried and what was not</h2>
-<div class="scroll"><table class="l-table">
+<div class="scroll" tabindex="0" role="region" aria-label="Table"><table class="l-table">
 <tr><th>What</th><th>Result</th></tr>
 <tr><td>USDT and USDC on the testnet of X Layer</td><td>A shop could collect the payments</td></tr>
 <tr><td>USDG on the testnet</td><td>Does not work. This coin does not ask contracts if a signature is right</td></tr>

@@ -13,7 +13,7 @@
 <meta property="og:description" content="How much a thief can spend with the key of an agent, how to notice it, and how to stop the agent without any signature.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://leash.hapteron.org/blog/stolen-agent-key/">
-<meta property="og:image" content="https://leash.hapteron.org/logo/social.png">
+<meta property="og:image" content="https://leash.hapteron.org/blog/stolen-agent-key/card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -84,7 +84,7 @@
 
 <h2>The numbers show that somebody else has the key</h2>
 <p>Every signed request has a number. The contract counts the requests of each key, and accepts each number once. If only one program should have the key, it can compare the count before and after its own payment. In the code, an agent is called a node:</p>
-<div class="l-code"><pre><code>const account = (await vault.node(node)).authority
+<div class="l-code"><pre tabindex="0"><code>const account = (await vault.node(node)).authority
 const before = await vault.nonceOf(account)
 await vault.send(agent, vault.draft(node).pay(shop, 100_000n))
 console.log((await vault.nonceOf(account)) - before) <span class="c">// 1n: if it is more, somebody else has the key</span></code></pre></div>
@@ -92,7 +92,7 @@ console.log((await vault.nonceOf(account)) - before) <span class="c">// 1n: if i
 
 <h2>The stop needs a secret and no signature</h2>
 <p>Every agent has a stop secret, a long random number. The chain stores only its hash. A hash is a number that is computed from the secret, and nobody can compute the secret from it. Whoever shows the secret stops the agent and everything below it:</p>
-<div class="l-code"><pre><code>await vault.stopWithSecret(node, agentSecret)</code></pre></div>
+<div class="l-code"><pre tabindex="0"><code>await vault.stopWithSecret(node, agentSecret)</code></pre></div>
 <p>This works without any key, so also if the key of the owner is lost. It costs <a href="https://github.com/hapteron/leash/blob/main/contracts/README.md#gas-costs">34,047 gas</a>, measured on a local chain. Somebody who finds the secret can stop the agent, but cannot take money with it. Keep it on another computer than the key of the agent.</p>
 <p>An agent chooses the stop secret of each agent that it adds, and everybody can read the hashes. In an earlier version, an agent could copy the hash of another secret, for example the one for emergencies. If somebody then used this secret to stop the added agent, everybody could read it. <a href="https://github.com/hapteron/leash/commit/90871af">This was corrected</a>: now each hash also contains what the secret is for.</p>
 
@@ -101,7 +101,7 @@ console.log((await vault.nonceOf(account)) - before) <span class="c">// 1n: if i
 <p>This is not certain. If the thief withdraws before you, the money is gone. After an emergency, everybody knows the secret, so do not pay into this vault any more.</p>
 
 <h2>All cases</h2>
-<div class="scroll"><table class="l-table">
+<div class="scroll" tabindex="0" role="region" aria-label="Table"><table class="l-table">
 <tr><th>What happened</th><th>What can be lost</th><th>What to do</th></tr>
 <tr><td>The key of an agent is stolen</td><td>Its limit for each day until the stop. Reservations stay until they expire</td><td>Stop the agent, then add a new one</td></tr>
 <tr><td>A key that several agents share is stolen</td><td>The same, for all these agents</td><td>Stop all of them</td></tr>

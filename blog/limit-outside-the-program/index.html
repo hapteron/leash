@@ -13,7 +13,7 @@
 <meta property="og:description" content="A limit that is written into a program fails together with the program. A contract keeps the limit in the place where the money is.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://leash.hapteron.org/blog/limit-outside-the-program/">
-<meta property="og:image" content="https://leash.hapteron.org/logo/social.png">
+<meta property="og:image" content="https://leash.hapteron.org/blog/limit-outside-the-program/card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -84,7 +84,7 @@
 
 <h2>A payment that is refused</h2>
 <p>This is how it looks for a programmer. The agent has a limit of 10 dollars a day. It has already paid 25 cents to a shop. Now it asks for 10 dollars more. Amounts are written in millionths of a dollar:</p>
-<div class="l-code"><pre><code>try {
+<div class="l-code"><pre tabindex="0"><code>try {
   await vault.send(agent, vault.draft(node).pay(shop, 10_000_000n))
 } catch (e) {
   if (!(e instanceof RefusedByVault)) throw e

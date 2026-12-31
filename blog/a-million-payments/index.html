@@ -13,7 +13,7 @@
 <meta property="og:description" content="When an agent buys thousands of small things from one seller, each payment can be a single hash. Only the beginning and the end need a transaction.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://leash.hapteron.org/blog/a-million-payments/">
-<meta property="og:image" content="https://leash.hapteron.org/logo/social.png">
+<meta property="og:image" content="https://leash.hapteron.org/blog/a-million-payments/card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -85,7 +85,7 @@
 <p>The vault does not store 16,384 start values. Two of them are hashed together into one number, two of these numbers are hashed together again, and after 14 steps, one number is left. This is called a Merkle tree, and the last number is its root. The vault stores only the root. When the seller collects the money, it sends the newest link and 14 hashes that lead from its chain to the root.</p>
 
 <h2>What it costs</h2>
-<div class="scroll"><table class="l-table">
+<div class="scroll" tabindex="0" role="region" aria-label="Table"><table class="l-table">
 <thead><tr><th>A stream of 1,048,576 units</th><th class="n">Gas</th></tr></thead>
 <tbody>
 <tr><td>Reserve the money</td><td class="n">209,175</td></tr>

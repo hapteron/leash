@@ -13,7 +13,7 @@
 <meta property="og:description" content="Three ways in which we looked for mistakes in LEASH, what each of them found, and what each of them could not find.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://leash.hapteron.org/blog/rules-tests-and-applications/">
-<meta property="og:image" content="https://leash.hapteron.org/logo/social.png">
+<meta property="og:image" content="https://leash.hapteron.org/blog/rules-tests-and-applications/card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -105,7 +105,7 @@
 <li>No service that collects <a href="../paying-with-x402/">x402 payments</a> for shops has been tried.</li>
 </ul>
 <p>You can repeat the comparison. The three numbers are the seed of the random requests, the number of vaults and the requests for each vault. Another seed gives other requests.</p>
-<div class="l-code"><pre><code>cd lean
+<div class="l-code"><pre tabindex="0"><code>cd lean
 lake exe runs 278 60 100 &gt; ../contracts/test/runs.txt
 cd ../contracts &amp;&amp; forge test --match-contract Conformance -vv</code></pre></div>
 <p>If the contract and the rules ever give different answers, or if you find a rule that is wrong, please <a href="https://github.com/hapteron/leash/issues">open an issue</a>.</p><div class="l-note state"><svg viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3ZM6 0H8V2H6Z"/></svg><p>LEASH runs on the testnet of X Layer. It is not on the mainnet yet, and no third party has audited it.</p></div><p class="controls"><a class="l-btn" href="https://github.com/hapteron/leash">Read the code</a></p></div></article></main>
