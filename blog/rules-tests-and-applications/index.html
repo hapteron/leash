@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules in Lean, 150 planted mistakes and twelve applications</title>
+<meta name="description" content="Three ways in which we looked for mistakes in LEASH, what each of them found, and what each of them could not find.">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:site_name" content="LEASH">
+<meta property="og:title" content="Rules in Lean, 150 planted mistakes and twelve applications">
+<meta property="og:description" content="Three ways in which we looked for mistakes in LEASH, what each of them found, and what each of them could not find.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://leash.hapteron.org/blog/rules-tests-and-applications/">
+<meta property="og:image" content="https://leash.hapteron.org/logo/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://leash.hapteron.org/blog/rules-tests-and-applications/">
+<link rel="alternate" type="text/markdown" href="https://leash.hapteron.org/blog/rules-tests-and-applications/index.md">
+<link rel="describedby" href="https://leash.hapteron.org/llms.txt">
+<link rel="alternate" type="application/atom+xml" title="LEASH blog" href="https://leash.hapteron.org/blog/feed.xml">
+<link rel="icon" href="../../logo/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../logo/app-icon.png">
+<link rel="stylesheet" href="../../leash.css">
+<link rel="stylesheet" href="../../blog/blog.css">
+<link rel="stylesheet" href="../figures/07.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "BlogPosting",
+ "about": {
+  "@id": "https://leash.hapteron.org/#software"
+ },
+ "isPartOf": {
+  "@id": "https://leash.hapteron.org/#website"
+ },
+ "mainEntityOfPage": "https://leash.hapteron.org/blog/rules-tests-and-applications/",
+ "headline": "Rules in Lean, 150 planted mistakes and twelve applications",
+ "description": "Three ways in which we looked for mistakes in LEASH, what each of them found, and what each of them could not find.",
+ "datePublished": "2026-12-31",
+ "inLanguage": "en",
+ "url": "https://leash.hapteron.org/blog/rules-tests-and-applications/",
+ "publisher": {
+  "@type": "Organization",
+  "name": "LEASH",
+  "url": "https://leash.hapteron.org/"
+ }
+}
+</script>
+</head>
+<body>
+<a class="skip l-btn" href="#main">Skip to the content</a>
+<div class="wrap"><nav class="l-nav" aria-label="Main">
+  <a class="logo" href="../../" aria-label="LEASH, start page"><svg viewBox="0 0 40 8" role="img" aria-label="LEASH" shape-rendering="crispEdges" height="24"><path fill="currentColor" d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3ZM9 0L16 0L16 2L11 2L11 3L16 3L16 5L11 5L11 6L16 6L16 8L9 8ZM17 0L24 0L24 8L22 8L22 5L19 5L19 8L17 8ZM19 2L19 3L22 3L22 2ZM25 0L32 0L32 2L27 2L27 3L32 3L32 8L25 8L25 6L30 6L30 5L25 5ZM33 0L35 0L35 3L38 3L38 0L40 0L40 8L38 8L38 5L35 5L35 8L33 8Z"/><path fill="currentColor" d="M6 0H8V2H6Z"/></svg></a>
+  <a class="wide" href="../../#payment">How it works</a><a class="wide" href="../../#costs">Costs</a><a class="wide" href="../../#checked">What was checked</a><a href="../../blog/">Blog</a>
+  <a class="l-btn small wide" href="https://github.com/hapteron/leash">View on GitHub</a>
+</nav></div>
+<main class="wrap" id="main"><article class="post"><header><div><h1>Rules in Lean, 150 planted mistakes and twelve applications</h1><p>Three ways in which we looked for mistakes in LEASH, what each of them found, and what each of them could not find.</p><p class="l-small l-quiet">Part 7 of 7, 5 minutes, <time datetime="2026-12-31">31 December 2026</time></p></div><div class="l-tile cover" data-agent="lime"><svg viewBox="0 0 32 24" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM7 5h1v1h-1zM8 5h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM2 11h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM5 11h1v1h-1zM6 11h1v1h-1zM7 11h1v1h-1zM8 11h1v1h-1zM2 12h1v1h-1zM3 12h1v1h-1zM4 12h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM2 13h1v1h-1zM3 13h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM6 13h1v1h-1zM7 13h1v1h-1zM8 13h1v1h-1zM2 14h1v1h-1zM3 14h1v1h-1zM4 14h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM8 14h1v1h-1zM2 15h1v1h-1zM3 15h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM6 15h1v1h-1zM7 15h1v1h-1zM8 15h1v1h-1zM2 16h1v1h-1zM3 16h1v1h-1zM4 16h1v1h-1zM5 16h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM8 16h1v1h-1zM2 17h1v1h-1zM3 17h1v1h-1zM4 17h1v1h-1zM5 17h1v1h-1zM6 17h1v1h-1zM7 17h1v1h-1zM8 17h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM7 18h1v1h-1zM8 18h1v1h-1zM2 19h1v1h-1zM3 19h1v1h-1zM4 19h1v1h-1zM5 19h1v1h-1zM6 19h1v1h-1zM7 19h1v1h-1zM8 19h1v1h-1zM9 4h1v1h-1zM11 4h1v1h-1zM13 4h1v1h-1zM15 4h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM14 5h1v1h-1zM9 6h1v1h-1zM11 6h1v1h-1zM13 6h1v1h-1zM15 6h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM14 7h1v1h-1zM9 8h1v1h-1zM11 8h1v1h-1zM13 8h1v1h-1zM15 8h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM9 10h1v1h-1zM11 10h1v1h-1zM13 10h1v1h-1zM15 10h1v1h-1zM10 11h1v1h-1zM12 11h1v1h-1zM14 11h1v1h-1zM9 12h1v1h-1zM11 12h1v1h-1zM13 12h1v1h-1zM15 12h1v1h-1zM10 13h1v1h-1zM12 13h1v1h-1zM14 13h1v1h-1zM9 14h1v1h-1zM11 14h1v1h-1zM13 14h1v1h-1zM15 14h1v1h-1zM10 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM9 16h1v1h-1zM11 16h1v1h-1zM13 16h1v1h-1zM15 16h1v1h-1zM10 17h1v1h-1zM12 17h1v1h-1zM14 17h1v1h-1zM9 18h1v1h-1zM11 18h1v1h-1zM13 18h1v1h-1zM15 18h1v1h-1zM10 19h1v1h-1zM12 19h1v1h-1zM14 19h1v1h-1zM16 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM22 4h1v1h-1zM18 6h1v1h-1zM22 6h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM20 8h1v1h-1zM22 8h1v1h-1zM18 10h1v1h-1zM22 10h1v1h-1zM16 12h1v1h-1zM18 12h1v1h-1zM20 12h1v1h-1zM22 12h1v1h-1zM18 14h1v1h-1zM22 14h1v1h-1zM16 16h1v1h-1zM18 16h1v1h-1zM20 16h1v1h-1zM22 16h1v1h-1zM18 18h1v1h-1zM22 18h1v1h-1z"/><rect x="23" y="19" width="7" height="1" fill="#000"/></svg></div></header><nav class="series" aria-label="All parts"><h2>All parts</h2><ol><li><a href="../limit-outside-the-program/"><span>1</span><span>An agent that can pay needs a limit outside its own program</span></a></li><li><a href="../agents-share-a-budget/"><span>2</span><span>How several agents share one budget</span></a></li><li><a href="../cost-of-a-post-quantum-signature/"><span>3</span><span>What a post-quantum signature costs, and how agents share one</span></a></li><li><a href="../stolen-agent-key/"><span>4</span><span>What to do when the key of an agent is stolen</span></a></li><li><a href="../paying-with-x402/"><span>5</span><span>How an agent pays a shop that accepts x402</span></a></li><li><a href="../a-million-payments/"><span>6</span><span>A million payments with two transactions</span></a></li><li><a href="../rules-tests-and-applications/" aria-current=page><span>7</span><span>Rules in Lean, 150 planted mistakes and twelve applications</span></a></li></ol></nav><div class="text"><p>An agent has a limit of 20 dollars a day and has spent 18. It asks for 5 more. The contract has to refuse, and a test can check this. But a vault can have many agents on several levels, with guaranteed parts, reservations, stopped agents and a midnight in between. Nobody can write a test for every combination.</p>
+<p>We looked for mistakes with proofs, with random requests and with applications. Each of these ways misses something.</p>
+
+<h2>Rules that a computer can check</h2>
+<p><a href="https://lean-lang.org">Lean</a> is a programming language in which you can also write proofs. The computer checks every step of a proof. The rules of LEASH for budgets, reservations and stopping are <a href="https://github.com/hapteron/leash/blob/main/lean/Leash/Spec.lean">one function in Lean</a>. It takes the state of a vault, the time and one request. Then it either refuses the request or returns the new state.</p>
+<p>A theorem is a statement that is proven. Ours are about every state that a vault can reach, by any requests, in any order and with any keys. Three examples:</p>
+<ul>
+<li><code>cap_holds</code>: on one budget day, an agent and everything below it never spend or reserve more than its limit. If the limit was changed on this day, the highest one counts.</li>
+<li><code>order_does_not_matter</code>: if several payments at the same moment fit in one order, they fit in every order.</li>
+<li><code>two_caps_happen</code>: an agent can spend its limit twice within a short time, once before the new day begins and once after. This theorem shows something that owners <a href="../agents-share-a-budget/">should know</a>.</li>
+</ul>
+
+<h2>The contract is another program</h2>
+<p>The proofs are about the rules. The contract is written in another language, Solidity, and nothing is proven about its code. There is a <a href="https://github.com/hapteron/leash/blob/main/lean/README.md#what-is-different-in-the-contract">list of 11 differences</a> between the two. For example, amounts have no upper limit in the rules, and in the contract they do.</p>
+<p>So we compare them. A program makes random requests, and the rules answer each of them. Then the contract gets the same requests. It has to accept or refuse in the same way, and afterwards every agent, every reservation, the money and what every agent can still spend have to be the same. The file in the repository has 60 vaults with 100 requests each. The requests are not completely random: amounts are often exactly at a limit or one above it, and times are often at the end of a day.</p>
+
+<h2>Would the comparison notice a mistake?</h2>
+<p>If a test never fails, the program may be right, or the test may be weak. To find out, you can plant mistakes. Take a copy of the rules, change one thing, and see whether any of the 6,000 answers changes. In the repository, this was done with 150 mistakes, one at a time. The requests noticed all of them. The file was <a href="https://github.com/hapteron/leash/blob/main/CONTRIBUTING.md#comparing-the-contract-with-the-rules">chosen because of this</a>: other random requests may miss some.</p>
+<p>For this article, we planted 48 mistakes again and wrote down which request noticed each of them. All 48 were noticed. After 100 requests, it was only half of them. The last one needed 1,940 requests: a seller that collects more than was reserved.</p>
+
+<figure>
+<div class="l-tile"><l-part-7>
+<p>Of 48 planted mistakes, 1 was noticed after 1 request, 6 after 10 requests, 24 after 100, 44 after 1,000 and all 48 after 1,940 of 6,000 requests. A payment that ignores the list of payees was noticed by request 7. An agent that can add agents below somebody else was noticed by request 723.</p>
+</l-part-7></div>
+<figcaption>One square is one planted mistake. Measured on 31 December 2026 with copies of the rules and the 6,000 requests in <a href="https://github.com/hapteron/leash/blob/main/contracts/test/runs.txt">runs.txt</a>. These are not the 150 mistakes of the repository.</figcaption>
+</figure>
+
+<h2>What applications found</h2>
+<p>If the rules and the contract have the same mistake, they give the same answers, and the comparison notices nothing. This has happened. An agent could make a reservation that had already expired. Nobody could collect such a one-time payment, and anybody could release such a stream before the seller had its money. The rules allowed it, and so did the contract.</p>
+<p>It was corrected after we had written twelve applications against LEASH, among them shops, a payroll, a relay service, a company over 90 days, and thieves. They ran on a local chain whose nodes are late, lose answers and forget transactions. No payment was made twice, lost, or made beyond a budget. But the applications found other problems, mostly in the library that programs use:</p>
+<ul>
+<li>After a crash of a shop, a cheap payment could count for something expensive.</li>
+<li>Both sides of a <a href="../a-million-payments/">stream</a> could wait for each other for ever.</li>
+<li>If a node had dropped a transaction, the program noticed it only after three minutes. Now it takes some seconds.</li>
+</ul>
+<p>All of this is <a href="https://github.com/hapteron/leash/commit/63c0068">corrected</a>. The rules in Lean know nothing of crashes and connections, so no proof about them could have found it.</p>
+
+<h2>Proofs also made payments cheaper</h2>
+<p>An earlier version of the contract walked from the agent to the owner three times for every payment. One walk is cheaper, but harder to understand. So the new way was written down in Lean, and it is proven that it gives the same result as the rules. In <a href="https://github.com/hapteron/leash/commit/90871af">this change</a>, a payment signed by an ordinary wallet went from 96,113 to 82,847 gas, and one of 50 agents with the same key from 30,088 to 20,738.</p>
+
+<h2>What is open</h2>
+<ul>
+<li>The rules are proven, and the contract is only tested.</li>
+<li>For signatures, the collection of one-time payments and the library, there are tests and no proofs.</li>
+<li>Everything depends on the token and the chain. The <a href="https://github.com/hapteron/leash/blob/main/contracts/README.md#what-is-not-guaranteed">list of what is not guaranteed</a> is longer than the list of what is.</li>
+<li>No service that collects <a href="../paying-with-x402/">x402 payments</a> for shops has been tried.</li>
+</ul>
+<p>You can repeat the comparison. The three numbers are the seed of the random requests, the number of vaults and the requests for each vault. Another seed gives other requests.</p>
+<div class="l-code"><pre><code>cd lean
+lake exe runs 278 60 100 &gt; ../contracts/test/runs.txt
+cd ../contracts &amp;&amp; forge test --match-contract Conformance -vv</code></pre></div>
+<p>If the contract and the rules ever give different answers, or if you find a rule that is wrong, please <a href="https://github.com/hapteron/leash/issues">open an issue</a>.</p><div class="l-note state"><svg viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3ZM6 0H8V2H6Z"/></svg><p>LEASH runs on the testnet of X Layer. It is not on the mainnet yet, and no third party has audited it.</p></div><p class="controls"><a class="l-btn" href="https://github.com/hapteron/leash">Read the code</a></p></div></article></main>
+<footer class="end"><div class="wrap"><a class="logo" href="../../" aria-label="LEASH, start page"><svg viewBox="0 0 40 8" role="img" aria-label="LEASH" shape-rendering="crispEdges" height="24"><path fill="currentColor" d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3ZM9 0L16 0L16 2L11 2L11 3L16 3L16 5L11 5L11 6L16 6L16 8L9 8ZM17 0L24 0L24 8L22 8L22 5L19 5L19 8L17 8ZM19 2L19 3L22 3L22 2ZM25 0L32 0L32 2L27 2L27 3L32 3L32 8L25 8L25 6L30 6L30 5L25 5ZM33 0L35 0L35 3L38 3L38 0L40 0L40 8L38 8L38 5L35 5L35 8L33 8Z"/><path fill="currentColor" d="M6 0H8V2H6Z"/></svg></a><a href="../../">Start page</a><a href="../../blog/">Blog</a><a href="https://leash.hapteron.org/blog/feed.xml">Feed</a><a href="https://github.com/hapteron/leash">GitHub</a><a href="../../reference/">Test results</a><a href="../../#privacy">Privacy</a></div></footer>
+<script src="../../leash.js"></script>
+<script src="../figures/07.js"></script>
+</body>
+</html>

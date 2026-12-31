@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What a post-quantum signature costs, and how agents share one</title>
+<meta name="description" content="An ML-DSA-65 signature is 3,309 bytes, about 51 times the size of a 65-byte wallet signature. Agents with the same key can divide the cost between them.">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:site_name" content="LEASH">
+<meta property="og:title" content="What a post-quantum signature costs, and how agents share one">
+<meta property="og:description" content="An ML-DSA-65 signature is 3,309 bytes, about 51 times the size of a 65-byte wallet signature. Agents with the same key can divide the cost between them.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://leash.hapteron.org/blog/cost-of-a-post-quantum-signature/">
+<meta property="og:image" content="https://leash.hapteron.org/logo/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://leash.hapteron.org/blog/cost-of-a-post-quantum-signature/">
+<link rel="alternate" type="text/markdown" href="https://leash.hapteron.org/blog/cost-of-a-post-quantum-signature/index.md">
+<link rel="describedby" href="https://leash.hapteron.org/llms.txt">
+<link rel="alternate" type="application/atom+xml" title="LEASH blog" href="https://leash.hapteron.org/blog/feed.xml">
+<link rel="icon" href="../../logo/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../logo/app-icon.png">
+<link rel="stylesheet" href="../../leash.css">
+<link rel="stylesheet" href="../../blog/blog.css">
+<link rel="stylesheet" href="../figures/03.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "BlogPosting",
+ "about": {
+  "@id": "https://leash.hapteron.org/#software"
+ },
+ "isPartOf": {
+  "@id": "https://leash.hapteron.org/#website"
+ },
+ "mainEntityOfPage": "https://leash.hapteron.org/blog/cost-of-a-post-quantum-signature/",
+ "headline": "What a post-quantum signature costs, and how agents share one",
+ "description": "An ML-DSA-65 signature is 3,309 bytes, about 51 times the size of a 65-byte wallet signature. Agents with the same key can divide the cost between them.",
+ "datePublished": "2026-12-31",
+ "inLanguage": "en",
+ "url": "https://leash.hapteron.org/blog/cost-of-a-post-quantum-signature/",
+ "publisher": {
+  "@type": "Organization",
+  "name": "LEASH",
+  "url": "https://leash.hapteron.org/"
+ }
+}
+</script>
+</head>
+<body>
+<a class="skip l-btn" href="#main">Skip to the content</a>
+<div class="wrap"><nav class="l-nav" aria-label="Main">
+  <a class="logo" href="../../" aria-label="LEASH, start page"><svg viewBox="0 0 40 8" role="img" aria-label="LEASH" shape-rendering="crispEdges" height="24"><path fill="currentColor" d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3ZM9 0L16 0L16 2L11 2L11 3L16 3L16 5L11 5L11 6L16 6L16 8L9 8ZM17 0L24 0L24 8L22 8L22 5L19 5L19 8L17 8ZM19 2L19 3L22 3L22 2ZM25 0L32 0L32 2L27 2L27 3L32 3L32 8L25 8L25 6L30 6L30 5L25 5ZM33 0L35 0L35 3L38 3L38 0L40 0L40 8L38 8L38 5L35 5L35 8L33 8Z"/><path fill="currentColor" d="M6 0H8V2H6Z"/></svg></a>
+  <a class="wide" href="../../#payment">How it works</a><a class="wide" href="../../#costs">Costs</a><a class="wide" href="../../#checked">What was checked</a><a href="../../blog/">Blog</a>
+  <a class="l-btn small wide" href="https://github.com/hapteron/leash">View on GitHub</a>
+</nav></div>
+<main class="wrap" id="main"><article class="post"><header><div><h1>What a post-quantum signature costs, and how agents share one</h1><p>An ML-DSA-65 signature is 3,309 bytes, about 51 times the size of a 65-byte wallet signature. Agents with the same key can divide the cost between them.</p><p class="l-small l-quiet">Part 3 of 7, 4 minutes, <time datetime="2026-12-31">31 December 2026</time></p></div><div class="l-tile cover" data-agent="blue"><svg viewBox="0 0 32 24" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges" aria-hidden="true"><rect x="4.0" y="4.0" width="1.2" height="1.8" fill="#000"/><rect x="5.8" y="4.0" width="1.2" height="1.8" fill="#000"/><rect x="7.6" y="4.0" width="1.2" height="1.8" fill="#000"/><rect x="9.4" y="4.0" width="1.2" height="1.8" fill="#000"/><rect x="11.2" y="4.0" width="1.2" height="1.8" fill="#000"/><rect x="13.0" y="4.0" width="1.2" height="1.8" fill="#000"/><rect x="14.8" y="4.0" width="1.2" height="1.8" fill="#000"/><rect x="16.6" y="4.0" width="1.2" height="1.8" fill="#000"/><rect x="18.4" y="4.0" width="1.2" height="1.8" fill="#000"/><rect x="20.2" y="4.0" width="1.2" height="1.8" fill="#000"/><rect x="4.0" y="6.7" width="1.2" height="1.8" fill="#000"/><rect x="5.8" y="6.7" width="1.2" height="1.8" fill="#000"/><rect x="7.6" y="6.7" width="1.2" height="1.8" fill="#000"/><rect x="9.4" y="6.7" width="1.2" height="1.8" fill="#000"/><rect x="11.2" y="6.7" width="1.2" height="1.8" fill="#000"/><rect x="13.0" y="6.7" width="1.2" height="1.8" fill="#000"/><rect x="14.8" y="6.7" width="1.2" height="1.8" fill="#000"/><rect x="16.6" y="6.7" width="1.2" height="1.8" fill="#000"/><rect x="18.4" y="6.7" width="1.2" height="1.8" fill="#000"/><rect x="20.2" y="6.7" width="1.2" height="1.8" fill="#000"/><rect x="4.0" y="9.4" width="1.2" height="1.8" fill="#000"/><rect x="5.8" y="9.4" width="1.2" height="1.8" fill="#000"/><rect x="7.6" y="9.4" width="1.2" height="1.8" fill="#000"/><rect x="9.4" y="9.4" width="1.2" height="1.8" fill="#000"/><rect x="11.2" y="9.4" width="1.2" height="1.8" fill="#000"/><rect x="13.0" y="9.4" width="1.2" height="1.8" fill="#000"/><rect x="14.8" y="9.4" width="1.2" height="1.8" fill="#000"/><rect x="16.6" y="9.4" width="1.2" height="1.8" fill="#000"/><rect x="18.4" y="9.4" width="1.2" height="1.8" fill="#000"/><rect x="20.2" y="9.4" width="1.2" height="1.8" fill="#000"/><rect x="4.0" y="12.100000000000001" width="1.2" height="1.8" fill="#000"/><rect x="5.8" y="12.100000000000001" width="1.2" height="1.8" fill="#000"/><rect x="7.6" y="12.100000000000001" width="1.2" height="1.8" fill="#000"/><rect x="9.4" y="12.100000000000001" width="1.2" height="1.8" fill="#000"/><rect x="11.2" y="12.100000000000001" width="1.2" height="1.8" fill="#000"/><rect x="13.0" y="12.100000000000001" width="1.2" height="1.8" fill="#000"/><rect x="14.8" y="12.100000000000001" width="1.2" height="1.8" fill="#000"/><rect x="16.6" y="12.100000000000001" width="1.2" height="1.8" fill="#000"/><rect x="18.4" y="12.100000000000001" width="1.2" height="1.8" fill="#000"/><rect x="20.2" y="12.100000000000001" width="1.2" height="1.8" fill="#000"/><rect x="4.0" y="14.8" width="1.2" height="1.8" fill="#000"/><rect x="5.8" y="14.8" width="1.2" height="1.8" fill="#000"/><rect x="7.6" y="14.8" width="1.2" height="1.8" fill="#000"/><rect x="9.4" y="14.8" width="1.2" height="1.8" fill="#000"/><rect x="11.2" y="14.8" width="1.2" height="1.8" fill="#000"/><rect x="13.0" y="14.8" width="1.2" height="1.8" fill="#000"/><rect x="14.8" y="14.8" width="1.2" height="1.8" fill="#000"/><rect x="16.6" y="14.8" width="1.2" height="1.8" fill="#000"/><rect x="18.4" y="14.8" width="1.2" height="1.8" fill="#000"/><rect x="20.2" y="14.8" width="1.2" height="1.8" fill="#000"/><rect x="4.0" y="17.5" width="1.2" height="1.8" fill="#000"/><rect x="26" y="17.5" width="1.2" height="1.8" fill="#fff"/></svg></div></header><nav class="series" aria-label="All parts"><h2>All parts</h2><ol><li><a href="../limit-outside-the-program/"><span>1</span><span>An agent that can pay needs a limit outside its own program</span></a></li><li><a href="../agents-share-a-budget/"><span>2</span><span>How several agents share one budget</span></a></li><li><a href="../cost-of-a-post-quantum-signature/" aria-current=page><span>3</span><span>What a post-quantum signature costs, and how agents share one</span></a></li><li><a href="../stolen-agent-key/"><span>4</span><span>What to do when the key of an agent is stolen</span></a></li><li><a href="../paying-with-x402/"><span>5</span><span>How an agent pays a shop that accepts x402</span></a></li><li><a href="../a-million-payments/"><span>6</span><span>A million payments with two transactions</span></a></li><li><a href="../rules-tests-and-applications/"><span>7</span><span>Rules in Lean, 150 planted mistakes and twelve applications</span></a></li></ol></nav><div class="text"><p>An agent wants to pay 25 cents. Its program writes a request with the number of the agent, the shop, the amount and a deadline. In our test, the data of the whole transaction has 3,780 bytes. 3,309 of them are the signature of the agent.</p>
+<p>The signature is needed because everybody can send a request to a contract. It is also most of what the payment costs.</p>
+
+<h2>What a signature shows</h2>
+<p>Every agent has two numbers that belong together. The <strong>private key</strong> stays with the program of the agent. The <strong>public key</strong> can be known by everybody, and the contract knows it too. With the private key, the program computes a signature for exactly one request. With the public key, the contract checks that the signature fits.</p>
+<p>If somebody changes the amount or the shop, the signature does not fit any more. So it does not matter who brings the request to the chain. Anybody can send it and pay the fee, and <a href="https://github.com/hapteron/leash/blob/main/contracts/README.md#who-can-act">can change nothing in it</a>. The agent itself needs no money for fees.</p>
+
+<h2>Why the usual signature may not be enough</h2>
+<p>An ordinary wallet makes signatures of 65 bytes. They are safe today. But a large quantum computer could compute the private key from the public key, and then sign everything. As far as is publicly known, nobody has such a computer yet, and we do not know when somebody will.</p>
+<p>There are newer signatures that are made to withstand it. They are called post-quantum signatures. LEASH uses two of them, both standards of the American institute NIST: <a href="https://csrc.nist.gov/pubs/fips/204/final">ML-DSA</a> and <a href="https://csrc.nist.gov/pubs/fips/205/final">SLH-DSA</a>. A chain needs a built-in function to check them at a reasonable price. The testnet of X Layer has these functions, and there the contracts of LEASH were tried with them.</p>
+<p>The owner of a vault always needs a post-quantum key. Agents can also use an ordinary wallet, unless the owner has forbidden this when the vault was made. If ordinary signatures can be forged one day, the loss for each budget day is limited to the <a href="../agents-share-a-budget/">budgets</a> of the agents that use them.</p>
+
+<h2>What one payment costs</h2>
+<p>A chain counts work and data in a unit called <strong>gas</strong>. Whoever sends a transaction pays for its gas. We measured whole payments on a local chain, a chain on one computer that is only for tests. Its built-in functions cost as much gas as those of X Layer in December 2026:</p>
+<div class="scroll"><table class="l-table"><thead><tr><th>Payment</th><th class="n">Gas for each payment</th></tr></thead><tbody>
+<tr><td>signed by an ordinary wallet</td><td class="n">82,828</td></tr>
+<tr><td>signed with ML-DSA-65</td><td class="n">159,030</td></tr>
+<tr><td>signed with SLH-DSA-128s</td><td class="n">341,000</td></tr>
+</tbody></table></div>
+<p>On the testnet, a payment with ML-DSA-65 cost 159,750, which is close to it. The <a href="https://github.com/hapteron/leash/blob/main/contracts/README.md#gas-costs">complete table</a> has the other operations too.</p>
+<p>Why almost twice as much? We looked at the transactions on the local chain again for this text. An agent directly below the owner, or one level further down, pays exactly the least price that the rule <a href="https://eips.ethereum.org/EIPS/eip-7623">EIP-7623</a> sets for the data of a transaction. Checking the signature and all limits is less work than this price covers. So the bytes decide, and most of the bytes are the signature. Only deeper in the tree does the work count: 4 levels below the owner it is 165,259 gas, and 8 levels below it is 188,147.</p>
+
+<h2>One signature for several agents</h2>
+<p>If the signature is the expensive part, several payments should use the same one. In LEASH, several agents can belong to the same key. Each has its own limit. When they want to pay, one signature covers a list of all their payments. Each payment in the list is <a href="https://github.com/hapteron/leash/blob/main/sdk/README.md#several-payments-with-one-signature">carried out or refused on its own</a>.</p>
+
+<figure><l-part-3><div class="l-tile"><p class="l-heading">Gas for each payment</p><ul><li>Ordinary wallet, one signature for each payment: 82,828</li><li>1 agent with an ML-DSA-65 key: 159,030</li><li>2 agents with the same key: 84,766</li><li>10 agents with the same key: 31,395</li><li>50 agents with the same key: 20,735</li></ul></div></l-part-3><figcaption>One square is 1,000 gas, rounded. All numbers were measured on the local chain with real signatures. We measured 1, 2, 10 and 50 agents, and nothing between them.</figcaption></figure>
+
+<p>With two agents, a payment costs about as much as with an ordinary wallet. With ten, it costs less than half of that. The wallet in this comparison signs each payment alone. A single agent that has ten payments to make can also put them into one request: this costs 258,157 gas, or about 25,800 for each.</p>
+
+<h2>What sharing a key means</h2>
+<ul>
+<li><strong>A thief gets more.</strong> Whoever steals the shared key has the budgets of all agents that use it.</li>
+<li><strong>The agents have to run together.</strong> One program has to hold the key and collect the payments. So sharing fits agents that run in the same place. Agents on different computers should have keys of their own.</li>
+<li><strong>There must be something to share.</strong> If only one agent pays at this moment, its payment costs the full 159,030 gas.</li>
+</ul>
+
+<h2>What these signatures do not protect</h2>
+<p>LEASH <a href="https://github.com/hapteron/leash/blob/main/contracts/README.md#what-is-not-guaranteed">only protects the vault</a>. The chain itself, the issuer of the stablecoin and the accounts of the shops also have to withstand a quantum computer. X Layer can also switch off the functions that check the new signatures. Then agents with these keys cannot pay, and the owner cannot withdraw. Only secrets that were prepared before still work.</p>
+<p>And no signature helps against a much simpler problem that exists today: somebody copies the private key from the computer of the agent. The next part is about this case.</p><div class="l-note state"><svg viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3ZM6 0H8V2H6Z"/></svg><p>LEASH runs on the testnet of X Layer. It is not on the mainnet yet, and no third party has audited it.</p></div><a class="l-tile next" href="../stolen-agent-key/"><div><span class="l-quiet">Part 4 answers: What is the worst case when somebody steals a key?</span><b>What to do when the key of an agent is stolen</b></div><div class="l-tile cover" data-agent="pink"><svg viewBox="0 0 32 24" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges" aria-hidden="true"><rect x="4" y="8" width="8" height="2" fill="#000"/><rect x="4" y="14" width="8" height="2" fill="#000"/><rect x="4" y="8" width="2" height="8" fill="#000"/><rect x="10" y="8" width="2" height="8" fill="#000"/><rect x="12" y="11" width="7" height="2" fill="#000"/><rect x="16" y="13" width="2" height="3" fill="#000"/><rect x="21" y="9" width="2" height="2" fill="#000"/><rect x="25" y="9" width="2" height="2" fill="#000"/><rect x="23" y="11" width="2" height="2" fill="#000"/><rect x="21" y="13" width="2" height="2" fill="#000"/><rect x="25" y="13" width="2" height="2" fill="#000"/></svg></div></a></div></article></main>
+<footer class="end"><div class="wrap"><a class="logo" href="../../" aria-label="LEASH, start page"><svg viewBox="0 0 40 8" role="img" aria-label="LEASH" shape-rendering="crispEdges" height="24"><path fill="currentColor" d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3ZM9 0L16 0L16 2L11 2L11 3L16 3L16 5L11 5L11 6L16 6L16 8L9 8ZM17 0L24 0L24 8L22 8L22 5L19 5L19 8L17 8ZM19 2L19 3L22 3L22 2ZM25 0L32 0L32 2L27 2L27 3L32 3L32 8L25 8L25 6L30 6L30 5L25 5ZM33 0L35 0L35 3L38 3L38 0L40 0L40 8L38 8L38 5L35 5L35 8L33 8Z"/><path fill="currentColor" d="M6 0H8V2H6Z"/></svg></a><a href="../../">Start page</a><a href="../../blog/">Blog</a><a href="https://leash.hapteron.org/blog/feed.xml">Feed</a><a href="https://github.com/hapteron/leash">GitHub</a><a href="../../reference/">Test results</a><a href="../../#privacy">Privacy</a></div></footer>
+<script src="../../leash.js"></script>
+<script src="../figures/03.js"></script>
+</body>
+</html>

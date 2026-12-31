@@ -204,6 +204,40 @@ l-tree p b { display: block; font-weight: 500; font-size: 15px; color: var(--ink
 l-tree p:first-of-type { padding-top: 18px } l-tree p:first-of-type b { display: inline; margin-right: 8px }
 l-tree[tall] p { font-size: 13px } l-tree[tall] p b { font-size: 13px } l-tree[tall] p:first-of-type { padding-top: 0 } l-tree[tall] p:first-of-type b { display: block }
 
+/* One payment and every limit above it */
+l-payment { display: block; position: relative; min-height: 640px }
+l-payment .who { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 40px }
+l-payment legend { float: left; padding: 0; margin: 0 24px 12px 0; font: var(--heading); font-stretch: 100%; letter-spacing: -.02em }
+l-payment .who div { display: grid; gap: 6px } l-payment .who div > span { font: 400 15px/1.2 var(--text); font-stretch: 100%; color: var(--slate) }
+l-payment .who p { display: flex; gap: 4px } l-payment .who label { position: relative }
+l-payment .who input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+l-payment .who label span { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 18px 0 16px; background: var(--paper); font: 500 16px/1 var(--text); font-stretch: 100% }
+l-payment .who label span::before { content: ""; width: 12px; height: 12px; background: var(--agent) }
+l-payment .who input:checked + span { background: var(--agent) } l-payment .who input:checked + span::before { background: var(--ink) }
+l-payment .who input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: -5px }
+@media (hover: hover) { l-payment .who label:hover input:not(:checked, :disabled) + span { background: var(--free) } }
+l-payment .view { position: relative; margin-top: 32px } l-payment .view > svg { max-width: none; shape-rendering: crispEdges }
+l-payment .words p { position: absolute; pointer-events: none; font: 400 15px/18px var(--text); font-stretch: 100%; margin-top: -12px }
+l-payment .words b { display: block; font-weight: 500; font-size: 17px; line-height: 20px } l-payment .words span { display: flex; align-items: center; gap: 7px; min-height: 18px; color: var(--slate) }
+l-payment .words svg { width: 12px; height: 12px; fill: var(--ink); shape-rendering: crispEdges }
+l-payment .words .name { left: 0 } l-payment .words .left { right: 0; width: 120px } l-payment .words .left span { color: var(--ink) }
+l-payment .words .sum b { font-size: 40px; line-height: 40px }
+l-payment .drag { appearance: none; position: absolute; height: 56px; margin: 0; padding: 0; background: none; cursor: grab; touch-action: pan-y } l-payment .drag:active { cursor: grabbing } l-payment .drag:focus-visible { outline: 0 }
+l-payment .drag::-webkit-slider-runnable-track { height: 56px } l-payment .drag::-moz-range-track { height: 56px }
+l-payment .drag::-webkit-slider-thumb { appearance: none; width: 36px; height: 56px; border: 0; background: linear-gradient(var(--paper) 0 0) 8px 26px / 2px 4px no-repeat, linear-gradient(var(--paper) 0 0) 10px 24px / 2px 8px no-repeat, linear-gradient(var(--paper) 0 0) 12px 22px / 2px 12px no-repeat, linear-gradient(var(--paper) 0 0) 26px 26px / 2px 4px no-repeat, linear-gradient(var(--paper) 0 0) 24px 24px / 2px 8px no-repeat, linear-gradient(var(--paper) 0 0) 22px 22px / 2px 12px no-repeat, var(--ink); clip-path: polygon(4px 0, 32px 0, 32px 4px, 36px 4px, 36px 52px, 32px 52px, 32px 56px, 4px 56px, 4px 52px, 0 52px, 0 4px, 4px 4px) }
+l-payment .drag::-moz-range-thumb { width: 36px; height: 56px; border: 0; border-radius: 0; background: linear-gradient(var(--paper) 0 0) 8px 26px / 2px 4px no-repeat, linear-gradient(var(--paper) 0 0) 10px 24px / 2px 8px no-repeat, linear-gradient(var(--paper) 0 0) 12px 22px / 2px 12px no-repeat, linear-gradient(var(--paper) 0 0) 26px 26px / 2px 4px no-repeat, linear-gradient(var(--paper) 0 0) 24px 24px / 2px 8px no-repeat, linear-gradient(var(--paper) 0 0) 22px 22px / 2px 12px no-repeat, var(--ink) }
+l-payment .drag:focus-visible::-webkit-slider-thumb { background: linear-gradient(var(--ink) 0 0) 8px 26px / 2px 4px no-repeat, linear-gradient(var(--ink) 0 0) 10px 24px / 2px 8px no-repeat, linear-gradient(var(--ink) 0 0) 12px 22px / 2px 12px no-repeat, linear-gradient(var(--ink) 0 0) 26px 26px / 2px 4px no-repeat, linear-gradient(var(--ink) 0 0) 24px 24px / 2px 8px no-repeat, linear-gradient(var(--ink) 0 0) 22px 22px / 2px 12px no-repeat, var(--agent) }
+l-payment .drag:focus-visible::-moz-range-thumb { background: linear-gradient(var(--ink) 0 0) 8px 26px / 2px 4px no-repeat, linear-gradient(var(--ink) 0 0) 10px 24px / 2px 8px no-repeat, linear-gradient(var(--ink) 0 0) 12px 22px / 2px 12px no-repeat, linear-gradient(var(--ink) 0 0) 26px 26px / 2px 4px no-repeat, linear-gradient(var(--ink) 0 0) 24px 24px / 2px 8px no-repeat, linear-gradient(var(--ink) 0 0) 22px 22px / 2px 12px no-repeat, var(--agent) }
+l-payment[busy] .drag { opacity: 0 }
+l-payment .end { display: grid; grid-template-columns: 1fr auto; gap: 24px 48px; align-items: center; margin-top: 24px; padding-top: 28px; border-top: 4px solid var(--paper) }
+l-payment .verdict { min-height: 88px } l-payment .verdict p + p { margin-top: 6px; max-width: 62ch }
+l-payment .do { display: flex; flex-wrap: wrap; gap: 8px } l-payment .do [hidden] { display: none }
+l-payment .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+l-payment[slim] .words p { margin: 0; translate: 0 -46px } l-payment[slim] .words p b, l-payment[slim] .words p span { display: inline-flex; font-size: 14px; line-height: 20px } l-payment[slim] .words p b { margin-right: 6px; font-size: 15px }
+l-payment[slim] .words .left { width: auto; text-align: right } l-payment[slim] .words .sum b { font-size: 20px; margin: 0 }
+l-payment[slim] .who { gap: 12px 20px } l-payment[slim] legend { float: none; width: 100%; margin: 0 0 12px } l-payment[slim] .who label span { padding: 0 12px 0 10px; min-height: 44px; font-size: 15px }
+l-payment[slim] .end { grid-template-columns: 1fr } l-payment[slim] .do .l-btn { flex: 1 1 40% }
+
 /* Arrangement */
 .l-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
 .l-form, .l-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 24px } .l-pair { gap: 16px }

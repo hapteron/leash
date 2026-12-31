@@ -1,0 +1,51 @@
+/* Pages of the blog. Components are in leash.css. */
+.wrap { width: min(100% - 64px, 1376px); margin-inline: auto }
+.skip { position: absolute; left: 32px; top: -80px; z-index: 9 } .skip:focus { top: 12px }
+.top { padding-top: 0 }
+
+/* The list of all parts: a stair, because each part stands on the one before */
+.intro { display: grid; grid-template-columns: 7fr 5fr; gap: 24px 64px; align-items: end; padding: 96px 0 72px } .intro p { max-width: 52ch }
+.parts li { margin-bottom: 16px }
+.part { display: grid; grid-template-columns: 300px 1fr; text-decoration: none; min-height: 224px; --cut: 8px; padding: 0 }
+.part .cover { background: var(--agent, var(--fog)) } .part .cover svg { width: 100%; height: 100% }
+.part > div:last-child { padding: 28px 32px; display: grid; grid-template-columns: 64px 1fr; align-content: center; gap: 8px 0 }
+.part .l-rail { font-size: 40px; grid-row: span 3 } .part h2 { font: 500 clamp(24px, 2.3vw, 32px)/1.12 var(--text); font-stretch: 100%; letter-spacing: -.025em; max-width: 24em; text-wrap: balance }
+.part p { max-width: 62ch } .part .l-quiet { font: var(--small); font-stretch: 100% }
+@media (hover: hover) { .part:hover h2 { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px } }
+
+/* A post */
+.post { display: grid; grid-template-columns: 232px minmax(0, 760px) 1fr; gap: 0 88px; padding-top: 56px }
+.post > header { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px 64px; align-items: end; margin-bottom: 72px }
+.post > header h1 { font: 500 clamp(36px, 4.4vw, 64px)/1.02 var(--text); font-stretch: 100%; letter-spacing: -.042em; word-spacing: .05em; text-wrap: balance; max-width: 15em }
+.post > header p { margin-top: 24px; font-size: 21px; line-height: 1.45; max-width: 46ch } .post > header p.l-small { margin-top: 20px; font: var(--small); font-stretch: 100% }
+.post .cover { background: var(--agent, var(--fog)); --cut: 16px; aspect-ratio: 4 / 3; padding: 0 } .post .cover svg { width: 100%; height: 100% }
+.cover[data-ground=ink] { background: var(--ink) } .cover[data-ground=fog] { background: var(--fog) }
+.series { position: sticky; top: 32px; align-self: start; font: var(--small); font-stretch: 100% } .series h2 { font: 500 15px/1.3 var(--text); font-stretch: 100%; margin-bottom: 12px }
+.series a { display: grid; grid-template-columns: 22px 1fr; padding: 7px 8px 7px 10px; margin-left: -12px; text-decoration: none; color: var(--slate); border: solid transparent; border-width: 0 0 2px 2px }
+.series a[aria-current] { color: var(--ink); border-color: var(--ink) } @media (hover: hover) { .series a:hover { color: var(--ink) } }
+
+.text { min-width: 0 } .text > * + * { margin-top: 22px } .text > p, .text > ul, .text > ol { font-size: 19px; line-height: 1.58; max-width: 66ch }
+.text h2 { font: 500 32px/1.12 var(--text); font-stretch: 100%; letter-spacing: -.03em; margin-top: 64px; text-wrap: balance; scroll-margin-top: 32px } .text h2 + * { margin-top: 18px }
+.text h3 { font: 500 21px/1.25 var(--text); font-stretch: 100%; letter-spacing: -.015em; margin-top: 40px }
+.text ul li, .text ol li { position: relative; padding-left: 28px } .text li + li { margin-top: 10px } .text ul li::before { content: ""; position: absolute; left: 2px; top: .56em; width: 8px; height: 8px; background: var(--ink) }
+.text ol { counter-reset: n } .text ol li { counter-increment: n } .text ol li::before { content: counter(n); position: absolute; left: 0; font-weight: 500 }
+.text a:not(.l-btn, .next) { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px } @media (hover: hover) { .text a:not(.l-btn, .next):hover { background: var(--lime); box-shadow: 0 0 0 3px var(--lime); text-decoration-color: transparent } }
+.text p code, .text li code, .text td code { font: 400 .9em/1 var(--code); background: var(--fog); padding: 2px 6px; word-spacing: 0; letter-spacing: 0; white-space: nowrap }
+.text .l-code, .text figure, .text .scroll { margin-block: 36px } .text .l-code pre { font-size: 15px; padding: 24px } .text .scroll { overflow-x: auto } .text .l-table { min-width: 520px; font-size: 16px }
+.text figure > .l-tile { padding: 28px } .text figcaption { font: var(--small); font-stretch: 100%; color: var(--slate); margin-top: 12px; max-width: 72ch }
+.text figure .l-heading { min-height: 1.2em } .text figure .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 24px }
+
+.state { margin-top: 72px !important }
+.next { display: grid; grid-template-columns: minmax(0, 1fr) 300px; text-decoration: none; margin-top: 24px !important; padding: 0; --cut: 16px; min-height: 240px } .next > div:first-child { padding: 32px; display: flex; flex-direction: column; justify-content: space-between; gap: 32px }
+.next b { display: block; font: 500 clamp(24px, 2.4vw, 34px)/1.1 var(--text); font-stretch: 100%; letter-spacing: -.03em; text-wrap: balance; margin-top: 8px } .next .cover { aspect-ratio: auto } @media (hover: hover) { .next:hover b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px } }
+
+.lost { display: grid; gap: 24px; justify-items: start; padding: 96px 0 0; min-height: 56vh; align-content: center } .lost svg { width: 96px; height: 96px; margin-bottom: 16px }
+
+.end { background: var(--ink); color: var(--paper); margin-top: 144px; padding: 64px 0 } .end .wrap { display: flex; flex-wrap: wrap; gap: 20px 40px; align-items: center } .end .logo { margin-right: auto } .end svg { height: 32px; width: auto } .end a:not(.logo) { font-size: 17px; text-decoration: none } .end a:not(.logo):hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px }
+
+@media (max-width: 1100px) { .post { grid-template-columns: minmax(0, 760px); justify-content: center } .post > header { margin-inline: 0 } .post > header { grid-template-columns: minmax(0, 1fr) } .post .cover { max-width: 400px } .post > header .cover { order: -1; width: 100% } .series { position: static; order: 3; margin-top: 72px } .series ol { columns: 2 } }
+@media (max-width: 760px) {
+  .wrap { width: calc(100% - 40px) } .wide { display: none } .intro { grid-template-columns: 1fr; padding: 48px 0 40px } .post { padding-top: 24px } .post > header { margin-bottom: 48px } .post > header p { font-size: 19px }
+  .part { grid-template-columns: 1fr } .part .cover { aspect-ratio: 2 / 1; padding: 12px } .part > div:last-child { padding: 24px 20px; grid-template-columns: 44px 1fr } .part .l-rail { font-size: 30px }
+  .text > p, .text > ul, .text > ol { font-size: 18px } .text h2 { font-size: 27px; margin-top: 52px } .text figure > .l-tile { padding: 20px 16px } .next { grid-template-columns: 1fr } .next .cover { min-height: 176px; padding: 12px } .series ol { columns: 1 }
+}

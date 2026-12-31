@@ -58,7 +58,7 @@
       this.said = document.getElementById(this.getAttribute('says'))
       this.busy = false
       document.querySelectorAll(`[data-tree="${this.id}"]`).forEach((b) => b.addEventListener('click', () => this.do(b.dataset.do, b.dataset.node, Number(b.dataset.amount))))
-      new ResizeObserver(() => { const w = this.clientWidth; if (w && w !== this.width) { this.width = w; this.draw() } }).observe(this)
+      new ResizeObserver(() => { const w = this.clientWidth; if (w && w !== this.width) { this.width = w; requestAnimationFrame(() => this.draw()) } }).observe(this)
     }
     spent(n) { return n.cells ? n.cells.length : n.spent }
     path(id) { const p = []; for (; id; id = this.nodes[id].up) p.push(id); return p }
@@ -135,6 +135,149 @@
       this.innerHTML = `<svg width="${W}" height="${H}" aria-hidden="true">${out}</svg>`
       this.append(labels)
       this.toggleAttribute('tall', tall)
+    }
+  })
+
+  /* One payment and every limit above it. All rows are aligned at the same dollar: what was spent is on the left of it, what is left is on the right.
+     So the payment reaches equally far in every row, and the nearest wall decides. One square is one dollar. */
+  const SIDE = { lime: '#8db81b', orange: '#c2440f', pink: '#d9659b', ink: '#000' }
+  const SUGGEST = { crawler: 4, writer: 9, buyer1: 2, buyer2: 15, tickets: 3 }
+  const AGENTS = { research: ['crawler', 'writer'], purchasing: ['buyer1', 'buyer2'], support: ['tickets'] }
+  customElements.define('l-payment', class extends HTMLElement {
+    connectedCallback() {
+      this.id ||= 'payment-demo'
+      this.reset()
+      this.innerHTML = `
+        <fieldset class="who"><legend>Who pays?</legend>${Object.entries(AGENTS).map(([team, ids]) => `<div><span>${this.nodes[team].name}</span><p>${ids.map((id) => `<label data-agent="${this.nodes[id].color}"><input type="radio" name="${this.id}-who" value="${id}"${id === this.who ? ' checked' : ''}><span>${this.nodes[id].name}</span></label>`).join('')}</p></div>`).join('')}</fieldset>
+        <div class="view"><svg aria-hidden="true"></svg><div class="words"></div><input class="drag" type="range" min="1" aria-label="Amount of the payment in dollars"></div>
+        <div class="end"><div class="verdict"><p class="l-heading"></p><p class="l-quiet"></p></div>
+          <p class="do"><button class="l-btn" type="button" data-act="pay"></button><button class="l-btn quiet" type="button" data-act="stop"></button><button class="l-btn quiet" type="button" data-act="day">Next day</button><button class="l-btn quiet" type="button" data-act="again" hidden>Start again</button></p></div>
+        <p class="heard" role="status"></p>`
+      this.svg = this.querySelector('svg'); this.words = this.querySelector('.words'); this.range = this.querySelector('.drag')
+      this.addEventListener('change', (e) => { if (e.target.type === 'radio') { this.who = e.target.value; if (!this.touched) this.amount = SUGGEST[this.who]; this.shown = null; this.draw() } })
+      this.range.addEventListener('input', () => { this.amount = Number(this.range.value); this.touched = true; this.shown = null; this.draw() })
+      this.addEventListener('click', async (e) => {
+        const act = e.target.closest('[data-act]')?.dataset.act; if (!act || this.busy) return
+        this.busy = true; this.toggleAttribute('busy', true); this.range.disabled = true
+        try { await this[act]() } finally { this.busy = false; this.removeAttribute('busy'); this.range.disabled = false; this.draw() }
+      })
+      new ResizeObserver(() => { const w = this.clientWidth; if (w && w !== this.width) { this.width = w; requestAnimationFrame(() => this.draw()) } }).observe(this)
+      this.draw()
+    }
+    reset() { this.nodes = start(); this.who = 'buyer2'; this.amount = 15; this.at = 0; this.slide = 0; this.push = 0; this.paid = 0; this.shown = null; this.touched = false }
+    spent(n) { return n.cells ? n.cells.length : n.spent }
+    left(id) { const n = this.nodes[id]; return n.limit - this.spent(n) }
+    path() { const p = []; for (let id = this.who; id; id = this.nodes[id].up) p.push(id); return p }
+    /** The first level that refuses the payment: 0 is the agent itself, -1 means that all have room. */
+    refuses(amount = this.amount) { return this.path().findIndex((id) => this.nodes[id].stopped || amount > this.left(id)) }
+    name(id) { return id === 'owner' ? 'the owner' : this.nodes[id].name }
+    verdict() {
+      if (this.shown) return this.shown
+      const path = this.path(), r = this.refuses(), a = this.amount, me = this.nodes[this.who]
+      if (r < 0) { const least = path.reduce((x, y) => (this.left(y) < this.left(x) ? y : x)); return [`$${a} fits into all three limits.`, `${least === this.who ? me.name + ' itself' : this.name(least)[0].toUpperCase() + this.name(least).slice(1)} has the least left: $${this.left(least)}.`] }
+      const n = this.nodes[path[r]], left = this.left(path[r])
+      if (n.stopped) return [`${n.name} was stopped.`, `So ${me.name} cannot pay, although $${this.left(this.who)} of its limit is left.`]
+      const over = left ? `$${a} is $${a - left} too much for ${n.name}.` : `${n.name} has nothing left today.`
+      return [over, r === 0 ? `It has spent $${n.spent} of its $${n.limit} today.` : `${me.name} itself has $${this.left(this.who)} left. But ${n.name}, one level above, has spent $${this.spent(n)} of $${n.limit}.`]
+    }
+    tell(title, text) { this.shown = [title, text]; this.querySelector('.heard').textContent = `${title} ${text}` }
+    async pay() {
+      const path = this.path(), r = this.refuses(), a = this.amount, me = this.nodes[this.who]
+      this.shown = [`${me.name} asks to pay $${a}.`, 'The contract looks at every limit, from the agent up to the owner.']
+      this.paid = 0
+      for (let i = 0; i <= (r < 0 ? path.length : r); i++) { this.at = i + 1; this.draw(); await sleep(i === r ? 240 : 460) }
+      if (r >= 0) {
+        const n = this.nodes[path[r]]
+        this.tell('The contract refuses it.', n.stopped ? `${n.name} was stopped, and nothing below it can pay.` : `${n.name} has only $${this.left(path[r])} left today. Nothing was paid, and no limit changed.`)
+        for (const x of [5, 0, 5, 0, 5, 0]) { this.push = x; this.draw(); await sleep(70) }
+        await sleep(900)
+        for (let i = r; i >= 0; i--) { this.at = i; this.draw(); await sleep(90) }
+        return
+      }
+      this.paid = a; await sleep(380)
+      for (const id of path) { const n = this.nodes[id]; if (n.cells) n.cells.push(...Array(a).fill(me.color)); else n.spent += a }
+      const least = Math.min(...path.map((id) => this.left(id)))
+      this.tell(`${me.name} paid $${a}.`, `It now counts in all three limits: ${path.map((id) => this.nodes[id].name).join(', ')}.`)
+      this.at = 0; this.amount = Math.max(1, Math.min(a, least)); this.touched = false
+      for (this.slide = a; this.slide > 0; this.slide--) { this.draw(); await sleep(34) }
+    }
+    async stop() {
+      const team = this.path()[1], n = this.nodes[team]; n.stopped = true; this.paid = 0
+      // an amount that would fit, so that the picture shows that the stop refuses it, and no limit
+      this.amount = Math.max(1, Math.min(this.amount, ...this.path().map((id) => this.left(id)))); this.touched = false
+      this.tell(`${n.name} was stopped.`, `${AGENTS[team].map((id) => this.nodes[id].name).join(' and ')} cannot pay any more. The money is still in the vault.`)
+    }
+    async day() {
+      for (const n of Object.values(this.nodes)) { if (n.cells) n.cells = []; else n.spent = 0 }
+      this.paid = 0; this.tell('A new day has begun.', 'All limits start again at midnight UTC. What was stopped stays stopped.')
+    }
+    async again() { this.reset(); this.querySelector(`input[value=${this.who}]`).checked = true }
+    draw() {
+      if (!this.width) return
+      if (!this.at) this.amount = Math.min(this.amount, 25, 100 - this.spent(this.nodes.owner))
+      const W = this.width, slim = W < 760, path = this.path(), me = this.nodes[this.who], [color, tint] = COLORS[me.color], side = SIDE[me.color], a = this.amount
+      const L = slim ? 0 : 196, R = slim ? 0 : W < 1000 ? 130 : 190, before = slim ? 4 : 13, after = slim ? 32 : 31
+      const p = Math.floor((W - L - R) / (before + after)), s = p - (p > 11 ? 3 : 2), up = slim ? 6 : 10, max = Math.min(25, 100 - this.spent(this.nodes.owner)), edge = Math.floor((W - L - R) / p), now = L + before * p, row = slim ? 82 : 92, low = slim ? 62 : 56
+      const y = (i) => (4 - i) * row + low // 0 payment, 1 agent, 2 team, 3 owner, 4 shop
+      const box = (x, t, w, h, c) => `<rect x="${x}" y="${t}" width="${w}" height="${h}" fill="${c}"/>`
+      const block = (x, t, up) => box(x, t - up, s, s, color) + box(x, t - up + s, s, up, side)
+      const shape = (state, x, t, c, free) => `<g transform="translate(${x} ${t}) scale(${s / 9})">${cell(state, 0, 0, c, free)}</g>`
+      const r = this.refuses(), stop = r < 0 ? 4 : r + 1, reach = this.at || stop
+      let out = ''
+      const words = document.createDocumentFragment()
+      // Positions are set as properties, so that the page can block style attributes.
+      const word = (kind, top, html, x) => { const e = document.createElement('p'); e.className = kind; e.innerHTML = html; e.style.top = top + 'px'; if (x) e.style.left = x + 'px'; words.append(e) }
+      // the way of the payment: as high as it gets
+      out += box(now - 1, y(reach) - (reach === 4 ? 10 : 24), a * p, y(0) - y(reach) + 24, tint)
+      path.forEach((id, k) => {
+        const i = k + 1, n = this.nodes[id], spent = this.spent(n), left = n.limit - spent, t = y(i), dead = path.slice(k).some((j) => this.nodes[j].stopped), asks = reach >= i && !this.slide
+        const first = this.slide - spent
+        for (let c = 0; c < Math.max(n.limit, spent + (asks ? a : 0)); c++) {
+          const col = c + first + before; if (col < 0 || col >= edge) continue
+          const out3 = c >= n.limit, asked = asks && c >= spent && c < spent + a, x = now + (c + first) * p + (out3 ? 7 : 0)
+          // squares get smaller where a row goes on outside of the picture
+          const far = Math.min(col - (c > 2 && first + before < 0 ? 0 : -9), c < n.limit - 3 ? edge - 1 - col : 9), cut = far < 3 ? (3 - far) * s * 0.14 : 0
+          if (asked && i === this.at && !(out3 || (dead && r === k))) { out += block(x + this.push * (left < a), t, up); continue }
+          const state = c < spent ? 'spent' : asked ? (out3 || (n.stopped && r === k) ? 'refused' : 'asked') : dead ? 'stopped' : 'free'
+          const paint = c < spent ? (n.cells ? COLORS[n.cells[c]][0] : color) : color
+          if (cut) out += box(x + cut, t + cut, s - 2 * cut, s - 2 * cut, state === 'spent' ? paint : '#fff')
+          else out += shape(state, x + (out3 ? this.push : 0), t, paint, asked ? '#fff' : dead ? 'transparent' : '#fff')
+        }
+        // the limit is an L that lies on its back: the squares stand on it, and its foot is the wall
+        const x0 = Math.max(now + first * p - 1, L), wall = now + (first + n.limit) * p, seen = wall < L + edge * p, hit = this.at === i && r === k && this.push
+        const open = now + first * p < L, x1 = seen ? wall + 4 : L + edge * p
+        out += box(x0 + (open ? 2 * p : 0), t + s + 3, x1 - x0 - (open ? 2 * p : 0) - (seen ? 0 : 3 * p), 4, '#000')
+        if (open) out += box(x0, t + s + 3, 4, 4, '#000') + box(x0 + p, t + s + 3, p - 6, 4, '#000')
+        if (!seen) out += box(x1 - 3 * p + 6, t + s + 3, p - 6, 4, '#000') + box(x1 - 2 * p + 6, t + s + 3, 4, 4, '#000')
+        if (seen) out += box(wall, t - (slim ? 14 : 24), hit ? 8 : 4, s + (slim ? 21 : 31), '#000')
+        const ok = reach >= i && (r < 0 || k < r), no = reach >= i && r === k
+        const mark = ok ? '<svg viewBox="0 0 12 12"><path d="M8 2h2v2h-2zM6 4h2v2h-2zM4 6h2v2h-2zM2 4h2v2h-2z" transform="translate(0 1)"/></svg>' : no ? '<svg viewBox="0 0 9 9"><path d="M0 0h3v3h-3zM6 0h3v3h-3zM3 3h3v3h-3zM0 6h3v3h-3zM6 6h3v3h-3z"/></svg>' : ''
+        word('name', t, `<b>${n.name}</b><span>${n.stopped ? 'stopped' : slim ? `$${left} left` : `$${spent} of $${n.limit} spent`}</span>`)
+        word('left', t, `${slim ? '' : `<b>${n.stopped ? 'Stopped' : `$${left} left`}</b>`}<span>${mark}${ok ? 'enough' : no ? (n.stopped ? 'refused' : `$${a - left} too much`) : ''}</span>`)
+      })
+      // the payment itself, and the shop: an awning over the place where the squares arrive
+      const roof = y(4) - (slim ? 26 : 40), flap = slim ? 7 : 12
+      out += box(now - 1, roof, 25 * p, slim ? 5 : 8, '#000')
+      for (let c = 0; c < 25; c++) out += box(now - 1 + c * p, roof + (slim ? 5 : 8), p, flap, c % 2 ? '#fff' : '#000') + (c % 2 ? '' : box(now - 1 + c * p + 2, roof + (slim ? 5 : 8) + flap, p - 4, 3, '#000'))
+      if (!this.at) for (let c = 0; c < a; c++) out += block(now + c * p, y(0), up)
+      else out += box(now - 1, y(0) + s + 3, a * p, 4, color)
+      const got = this.at === 4 ? a : this.paid
+      if (got) for (let c = 0; c < got; c++) out += this.at === 4 ? block(now + c * p, y(4), slim ? 4 : up) : box(now + c * p, y(4), s, s, color)
+      word('name', y(4) - (slim ? 8 : 0), `<b>Shop</b><span>${got ? `got $${got}` : 'not paid yet'}</span>`)
+      word('name', y(0), `<b>Payment</b><span>one square is ${slim ? '$1' : 'one dollar'}</span>`)
+      if (!this.at) word('left sum', y(0), `<b class="l-rail">$${a}</b>`, slim ? 0 : now + a * p + 52)
+      const H = y(0) + s + (slim ? 24 : 26)
+      this.svg.setAttribute('width', W); this.svg.setAttribute('height', H); this.svg.innerHTML = out; this.words.replaceChildren(words)
+      const knob = 36
+      this.range.max = max; this.range.value = a
+      this.range.setAttribute('aria-valuetext', `$${a}. ${this.verdict().join(' ')}`)
+      Object.assign(this.range.style, { left: now + p + 'px', top: y(0) + s / 2 - 28 + 'px', width: (max - 1) * p + knob + 'px' })
+      this.dataset.agent = me.color; this.toggleAttribute('slim', slim)
+      const [title, text] = this.verdict(), v = this.querySelector('.verdict'); v.children[0].textContent = title; v.children[1].textContent = text
+      const team = path[1], b = (k) => this.querySelector(`[data-act=${k}]`)
+      b('pay').textContent = `Pay $${a}`; b('stop').textContent = `Stop ${this.nodes[team].name}`; b('stop').hidden = !!this.nodes[team].stopped
+      b('again').hidden = !Object.values(this.nodes).some((n) => n.stopped)
+      for (const i of this.querySelectorAll('input[type=radio]')) i.disabled = !!this.busy
     }
   })
 
@@ -215,5 +358,5 @@
     }
   })
 
-  window.Leash = { toast }
+  window.Leash = { toast, cell, colors: COLORS, sides: SIDE, sleep, calm }
 })()

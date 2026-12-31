@@ -1,0 +1,8 @@
+l-part-3 { display: block }
+l-part-3 fieldset { border: 0; margin: 0; padding: 0; min-width: 0 } l-part-3 legend { padding: 0; margin-bottom: 12px; font: 500 17px/1.3 var(--text); font-stretch: 100% }
+l-part-3 .l-seg { background: var(--paper) } l-part-3 .l-seg span { min-width: 52px; justify-content: center }
+l-part-3 .view { display: grid; grid-template-columns: 170px 190px 1fr; gap: 24px; align-items: start; margin-top: 28px }
+l-part-3 svg { max-width: none; shape-rendering: crispEdges }
+l-part-3 .l-rail { display: block; font-size: 30px; margin: 16px 0 8px } l-part-3 .view p { font: var(--small); font-stretch: 100%; min-height: 44px; max-width: 22ch } l-part-3 .crowd p { margin-top: 16px }
+l-part-3 .said { margin-top: 28px; padding-top: 24px; border-top: 4px solid var(--paper); min-height: 112px } l-part-3 .said p + p { margin-top: 6px }
+@media (max-width: 760px) { l-part-3 .view { grid-template-columns: 1fr 1fr; gap: 24px 12px } l-part-3 .l-rail { font-size: 20px } l-part-3 .crowd { grid-column: 1 / -1 } l-part-3 .crowd p { max-width: none; min-height: 0 } l-part-3 .said { min-height: 224px } }

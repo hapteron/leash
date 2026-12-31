@@ -1,0 +1,5 @@
+/* Without JavaScript: the logo is a drawing, and all examples are shown. */
+.hero::after { content: ""; position: absolute; inset: 120px 32px auto; height: 260px; background: url("logo/leash.svg") center / contain no-repeat }
+.motion, .l-tabs, [data-copy], .stream .l-btn { display: none }
+.l-code pre[hidden] { display: block; border-top: 2px solid #24272c }
+l-payment { min-height: 0 } l-payment p + p { margin-top: 12px; max-width: 66ch }

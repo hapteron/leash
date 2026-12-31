@@ -7,6 +7,17 @@
 - [LEASH: budgets for AI agents that pay on their own](https://leash.hapteron.org/index.md): LEASH sets daily stablecoin spending limits for AI agents on the X Layer testnet. Try a simulated payment and explore the TypeScript SDK.
 - [LEASH testnet results, spending limits and gas costs](https://leash.hapteron.org/reference/index.md): What LEASH tested on X Layer, which tokens worked with x402, and how local gas measurements compare with testnet results. Includes sources and limitations.
 
+## Blog
+
+- [LEASH blog: Budgets for AI agents, from the beginning](https://leash.hapteron.org/blog/index.md): Seven parts that build on each other: why a limit has to be outside of the agent, how agents share a budget, what signatures cost, stolen keys, shops, streams, and how it was checked.
+- [An agent that can pay needs a limit outside its own program](https://leash.hapteron.org/blog/limit-outside-the-program/index.md): A limit that is written into a program fails together with the program. A contract keeps the limit in the place where the money is.
+- [How several agents share one budget](https://leash.hapteron.org/blog/agents-share-a-budget/index.md): Every agent has a limit, and some have a part that is guaranteed to them. The limits may add up to more than the budget. The guaranteed parts may not.
+- [What a post-quantum signature costs, and how agents share one](https://leash.hapteron.org/blog/cost-of-a-post-quantum-signature/index.md): An ML-DSA-65 signature is 3,309 bytes, about 51 times the size of a 65-byte wallet signature. Agents with the same key can divide the cost between them.
+- [What to do when the key of an agent is stolen](https://leash.hapteron.org/blog/stolen-agent-key/index.md): How much a thief can spend with the key of an agent, how to notice it, and how to stop the agent without any signature.
+- [How an agent pays a shop that accepts x402](https://leash.hapteron.org/blog/paying-with-x402/index.md): The steps of one payment of 50 cents, what a shop has to check before it delivers, and what has not been tried yet.
+- [A million payments with two transactions](https://leash.hapteron.org/blog/a-million-payments/index.md): When an agent buys thousands of small things from one seller, each payment can be a single hash. Only the beginning and the end need a transaction.
+- [Rules in Lean, 150 planted mistakes and twelve applications](https://leash.hapteron.org/blog/rules-tests-and-applications/index.md): Three ways in which we looked for mistakes in LEASH, what each of them found, and what each of them could not find.
+
 ## Project documentation
 
 - [Project overview](https://raw.githubusercontent.com/hapteron/leash/main/README.md): Purpose, status and examples
