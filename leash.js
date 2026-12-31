@@ -104,7 +104,8 @@
     draw() {
       const W = this.width ?? this.clientWidth, tall = W < 760, U = tall ? 12 : W / 50, k = U / 10
       const label = tall ? 0 : 54, gap = tall ? (W - 6 * U) / 3 : 0
-      let out = '', words = ''
+      let out = ''
+      const labels = document.createDocumentFragment()
       for (const [id, n] of Object.entries(this.nodes)) {
         const [color, light] = COLORS[n.color], tint = n.cells && !this.closest('.l-tile') ? '#e3e7ec' : light, spent = this.spent(n), stopped = this.dead(id), refused = n.refused ?? 0
         const X = tall ? n.level * (2 * U + gap) : n.at * U, Y = tall ? n.at * U : n.level * (2 * U + label) + label - 8
@@ -119,11 +120,20 @@
         const w = tall ? 2 * U : (n.limit / 2) * U, h = tall ? (n.limit / 2) * U : 2 * U, up = tall ? 0 : n.level ? 44 : 27
         out += `<path d="M${(X - 3).toFixed(2)} ${(Y - up).toFixed(2)}V${(Y + h + 1).toFixed(2)}H${(X + w - 5).toFixed(2)}" fill="none" stroke="#000" stroke-width="2"/>`
         out += `<g transform="translate(${X.toFixed(2)} ${Y.toFixed(2)}) scale(${k.toFixed(4)})">${g}</g>`
-        const at = tall ? `left:${X + 2 * U + 4}px;top:${Y}px;width:${gap - 10}px` : `left:${X + 6}px;top:${Y - 44}px;width:${(n.limit / 2) * U}px`
-        words += `<p style="${at}"><b>${n.name}</b> <span>${stopped ? 'stopped' : `$${spent} of $${n.limit}`}</span></p>`
+        // Set individual layout properties so the page can block inline style attributes.
+        const p = document.createElement('p')
+        p.style.left = (tall ? X + 2 * U + 4 : X + 6) + 'px'
+        p.style.top = (tall ? Y : Y - 44) + 'px'
+        p.style.width = (tall ? gap - 10 : w) + 'px'
+        const name = document.createElement('b'), status = document.createElement('span')
+        name.textContent = n.name
+        status.textContent = stopped ? 'stopped' : `$${spent} of $${n.limit}`
+        p.append(name, ' ', status)
+        labels.append(p)
       }
       const H = tall ? 50 * U : 3 * (2 * U + label) - 8
-      this.innerHTML = `<svg width="${W}" height="${H}" aria-hidden="true">${out}</svg>${words}`
+      this.innerHTML = `<svg width="${W}" height="${H}" aria-hidden="true">${out}</svg>`
+      this.append(labels)
       this.toggleAttribute('tall', tall)
     }
   })

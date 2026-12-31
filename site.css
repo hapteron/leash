@@ -52,7 +52,11 @@ section { padding-top: 144px }
 .checked .patch { width: 100%; height: auto; background: var(--fog) } .checked dt { margin: 24px 0 10px } .checked dd { font-size: 17px; color: var(--slate); max-width: 36ch }
 
 footer { background: var(--ink); color: var(--paper); margin-top: 160px; padding-top: 96px; overflow: hidden }
-.foot { display: grid; grid-template-columns: 6fr 3fr 3fr; gap: 48px 32px; padding-bottom: 112px }
+.foot { display: grid; grid-template-columns: 6fr 3fr 3fr; gap: 48px 32px; padding-bottom: 48px }
+.privacy { margin-bottom: 64px; font-size: 17px }
+.privacy summary { width: fit-content; cursor: pointer; padding-block: 8px }
+.privacy p { color: var(--mist); max-width: 68ch; margin-top: 12px }
+.privacy a, .privacy summary:hover { text-decoration: underline; text-underline-offset: 4px }
 .foot li + li { margin-top: 12px } .foot a:not(.l-btn) { text-decoration: none; font-size: 17px } .foot a:not(.l-btn):hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px }
 .l-btn.dark { --fill: #24272c; --wipe: var(--paper); --on-wipe: var(--ink) }
 .giant svg { width: 100%; height: auto; margin-bottom: 64px }
