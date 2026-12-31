@@ -1,4 +1,7 @@
-![Leash: budgets for AI agents, with post-quantum keys. The word is written as one strand of seaweed that holds to a rock.](.github/images/header.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset=".github/images/header-still.webp">
+  <img src=".github/images/header.webp" alt="LEASH. The word is made of black blocks on a floor of white ones. Coloured blocks, the payments, run through the gaps between the letters.">
+</picture>
 
 LEASH sets budgets for AI agents that pay on their own. An owner puts stablecoins into a vault and gives every agent a limit for
 each day, and an agent can give a part of its budget to other agents below it. A contract for X Layer, a layer 2 of Ethereum that can
@@ -10,11 +13,11 @@ LEASH has not been released yet. It is on the testnet of X Layer, but not on the
 
 ## Every payment stays within every limit above it
 
-![An owner with a limit of 100 dollars a day has three agents: Research with 30, Purchasing with 40 and Support with 20. Each of them has agents below it. The blades of a seaweed show them, each as wide as its limit, with one line for every dollar that was spent. Four golden lines run from Crawler through Research to the owner. Fifteen red lines from Buyer 2 end where Purchasing begins. Support is cut off.](.github/images/budgets.webp)
+![An owner with a limit of 100 dollars a day has three agents: Research with 30, Purchasing with 40 and Support with 20. Each of them has agents below it. All are drawn as rows of squares, one for each dollar, and those below stand under the one above. The 4 dollars of Crawler fit into its own row, that of Research and that of the owner. The 15 dollars of Buyer 2 fit into its own row, but not into the 12 free squares of Purchasing. The free squares of Support and of Tickets below it are empty frames, because Support was stopped.](.github/images/budgets.webp)
 
-Crawler pays 4 dollars, which fit into its own limit, into that of Research and into that of the owner. Buyer 2 asks for 15. This is
-less than its own limit, but Purchasing has only 12 left, so the contract refuses it. Support was stopped with a secret. This needs no
-signature, nobody can undo it, and nothing below Support can pay any more.
+Crawler pays 4 dollars, which fit into its own limit, into that of Research and into that of the owner. Buyer 2 asks for 15. It has 16
+left itself, but Purchasing has only 12, so the contract refuses it. Support was stopped with a secret. This needs no signature, nobody
+can undo it, and nothing below Support can pay any more.
 
 The limits of several agents may add up to more than the limit above them, because not all of them spend everything on the same day.
 An agent can also be guaranteed a part of the budget above it, which the others cannot use up.
@@ -29,23 +32,22 @@ the signatures of ordinary wallets can be forged one day, the loss per day is li
 
 ## What a payment costs
 
-![Six seaweeds, as high as the gas of one payment: 83,000 for an ordinary wallet, 159,000 for one agent with ML-DSA-65, 85,000 if 2 agents share one signature, 31,000 for 10 agents, 21,000 for 50 agents, and 0.27 in a stream of a million payments.](.github/images/gas.webp)
+![Six columns of squares, one square for 1,000 gas of a payment: 83,000 for an ordinary wallet, 159,000 for one agent with ML-DSA-65, 85,000 if 2 agents share one signature, 31,000 for 10 agents, 21,000 for 50 agents, and 0.27 in a stream of a million payments.](.github/images/gas.webp)
 
-A blade is as high as the gas of one payment, and what grows from one root shares one signature. A signature with ML-DSA-65, a
-post-quantum algorithm, has 3,309 bytes, 51 times as many as that of an ordinary wallet, so a payment that is signed with it costs
-more. But agents that share a key also share the signature, and with two agents, a payment already costs about as much as with an
-ordinary wallet. This was measured on a local chain, see [all gas costs](contracts/README.md#gas-costs).
+A signature with ML-DSA-65, a post-quantum algorithm, has 3,309 bytes, 51 times as many as that of an ordinary wallet, so a payment
+that is signed with it costs more. But agents that share a key also share the signature, and with two agents, a payment already costs
+about as much as with an ordinary wallet. This was measured on a local chain, see [all gas costs](contracts/README.md#gas-costs).
 
 ## A million payments with two transactions
 
-![Strands of seaweed in a current, drawn with 1,048,576 pixels, each of them white or blue.](.github/images/stream.png)
+![L shapes, one inside the other, like dunes at night. They are drawn with 1,048,576 pixels, each of them white or black.](.github/images/stream.png)
 
 When an agent buys many small things from the same seller, it signs only at the beginning. One transaction reserves the money, for
 209,000 gas. After that, a payment is one hash, which the seller can check without the chain. One transaction at the end claims all
 of them. For 1,048,576 payments, it costs 73,000 gas.
 
 The picture has as many pixels as this stream has payments, one for each. A pixel is white if the hash of its payment is below the
-brightness of the drawing at this point, and blue if not. The hashes come from this library, for a stream whose id and seed are zero.
+brightness of the drawing at this point, and black if not. The hashes come from this library, for a stream whose id and seed are zero.
 
 ## Try it
 
@@ -73,7 +75,7 @@ sh hapteron/bindings/build.sh
 
 ## What was checked
 
-![One seaweed in four strengths of light. Clear, on dark blue: the rules for budgets, reservations and stops are proven. Paler: that the contracts follow these rules is tested, and so are signatures, secrets, streams and the SDK. Paler still: payments on the testnet of X Layer were tried. Almost invisible, on white: an audit by a third party was not done yet.](.github/images/strip.webp)
+![Four fields, each with fewer black squares than the one before. Full: the rules for budgets, reservations and stops are proven. Half full: the contracts are tested against these rules, and so are signatures, streams and the SDK. A few squares: payments, streams, stops and withdrawals were tried on the testnet. Empty: an audit by a third party and a run on the mainnet were not done yet.](.github/images/checked.webp)
 
 The rules for budgets, reservations and stops are proven in [Lean](lean/README.md). That the contracts follow these rules is tested with
 long random runs, but not proven. Signatures, secrets, streams and the SDK are tested on a local chain, with real signatures. On the
@@ -92,8 +94,8 @@ release. See also [what is guaranteed and what is not](contracts/README.md#what-
 
 ## About the pictures
 
-A program draws them in the style of the cyanotypes of algae that Anna Atkins published from 1843 on, in what is often called the
-first book with photographs. A hapteron is the part of a seaweed that holds it to the rock.
+The first letter of the title is the logo of LEASH: a limit, a smaller limit inside it, and a payment. In the budgets above, a colour
+stands for an agent and everything below it, and the shape of a square says what happened to a dollar.
 
 ## License
 
