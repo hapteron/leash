@@ -1,0 +1,224 @@
+/* LEASH design system. The rules are explained in guide.html and DESIGN.md. */
+
+@font-face { font-family: "Leash Rail"; src: url("fonts/leash-rail.woff2") format("woff2"); font-display: block }
+@font-face { font-family: "Hubot Sans"; src: url("fonts/hubot-sans.woff2") format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap }
+/* Hubot has a dashed zero and a capital I with serifs. Both come from its sister Mona Sans, so that amounts and "AI" read well. */
+@font-face { font-family: "Hubot Sans"; src: url("fonts/mona-sans.woff2") format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; unicode-range: U+30-39, U+49 }
+@font-face { font-family: "Departure Mono"; src: url("fonts/departure-mono.woff2") format("woff2"); font-display: swap }
+
+:root {
+  /* One unit. Every size in the system is a multiple of it. */
+  --u: 4px;
+
+  /* Ground and text */
+  --ink: #000;
+  --paper: #fff;
+  --fog: #eef0f3;
+  --mist: #d9dde4;
+  --slate: #5a616c;
+  --ash: #a3aab5;
+
+  /* Agents. An agent keeps its colour everywhere, in this order. */
+  --lime: #c2f53a;
+  --orange: #ff6b2c;
+  --blue: #5b7bff;
+  --pink: #ff9ccb;
+  --lime-free: #edfac6;
+  --orange-free: #ffdccd;
+  --blue-free: #dae1ff;
+  --pink-free: #ffe6f2;
+
+  --text: "Hubot Sans", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", system-ui, sans-serif;
+  --rail: "Leash Rail", "Hubot Sans", "PingFang SC", sans-serif;
+  --code: "Departure Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --display: 500 clamp(40px, 5.1vw, 76px)/1 var(--text);
+  --title: 500 clamp(32px, 3.9vw, 56px)/1.04 var(--text);
+  --heading: 500 24px/1.2 var(--text);
+  --body: 400 18px/1.5 var(--text);
+  --small: 400 15px/1.45 var(--text);
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px; --s8: 32px; --s12: 48px; --s16: 64px; --s24: 96px; --s32: 128px;
+
+  /* Things change in steps, as pixels do. */
+  --quick: 160ms steps(4, end);
+  --slow: 320ms steps(8, end);
+
+}
+
+*, *::before, *::after { box-sizing: border-box }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 88px }
+body { margin: 0; background: var(--paper); color: var(--ink); font: var(--body); font-stretch: 100%; word-spacing: .04em; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility }
+h1, h2, h3, h4, p, ul, ol, figure, dl, dd, pre { margin: 0; padding: 0 }
+ul, ol { list-style: none }
+img, svg, canvas { display: block; max-width: 100% }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; word-spacing: inherit }
+a { color: inherit }
+::selection { background: var(--lime); color: var(--ink) }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 3px }
+
+.l-display { font: var(--display); font-stretch: 100%; letter-spacing: -.045em; word-spacing: .06em; text-wrap: balance }
+.l-title { font: var(--title); font-stretch: 100%; letter-spacing: -.04em; word-spacing: .06em; text-wrap: balance }
+.l-heading { font: var(--heading); font-stretch: 100%; letter-spacing: -.02em }
+.l-small { font: var(--small); font-stretch: 100% }
+.l-quiet { color: var(--slate) }
+/* Rail is drawn on 10 units, so sizes are multiples of 10 px. Then every edge is on a pixel. */
+.l-rail { font-family: var(--rail); font-size: 40px; line-height: 1; font-weight: 400; letter-spacing: 0; word-spacing: 0; -webkit-font-smoothing: auto }
+
+/* Corners are cut by one step: 1 unit for controls, 2 for tiles, 4 for sheets. Every part sets its own step, so nesting is safe. */
+.l-cut, .l-btn, .l-tag, .l-field, .l-seg, .l-switch, .l-tip, .l-menu { --cut: var(--u) }
+.l-tile, .l-note, .l-toast, .l-code { --cut: calc(2 * var(--u)) }
+.l-dialog { --cut: calc(4 * var(--u)) }
+.l-check { --cut: 2px }
+.l-cut, .l-btn, .l-tag, .l-field, .l-seg, .l-switch, .l-tile, .l-note, .l-toast, .l-dialog, .l-code, .l-tip, .l-check, .l-menu {
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, calc(100% - var(--cut)) var(--cut), 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, var(--cut) calc(100% - var(--cut)), 0 calc(100% - var(--cut)), 0 var(--cut), var(--cut) var(--cut));
+}
+
+/* Colour of an agent */
+[data-agent=lime] { --agent: var(--lime); --free: var(--lime-free) }
+[data-agent=orange] { --agent: var(--orange); --free: var(--orange-free) }
+[data-agent=blue] { --agent: var(--blue); --free: var(--blue-free) }
+[data-agent=pink] { --agent: var(--pink); --free: var(--pink-free) }
+
+/* Icon: 12 x 12 units, strokes of 2 */
+.l-icon { width: 24px; height: 24px; flex: none; fill: currentColor; shape-rendering: crispEdges }
+.l-icon.small { width: 12px; height: 12px }
+
+/* Button */
+.l-btn {
+  --fill: var(--ink); --on: var(--paper); --wipe: var(--lime); --on-wipe: var(--ink);
+  appearance: none; border: 0; cursor: pointer; text-decoration: none; white-space: nowrap; user-select: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 20px;
+  font: 500 16px/1 var(--text); font-stretch: 100%; letter-spacing: -.005em; color: var(--on);
+  background: linear-gradient(var(--wipe) 0 0) left / 0% 100% no-repeat var(--fill);
+  transition: background-size 200ms steps(8, end), color 0ms 100ms;
+}
+@media (hover: hover) { .l-btn:hover:not(:disabled, [aria-disabled=true], [aria-busy=true]) { background-size: 100% 100%; color: var(--on-wipe) } }
+.l-btn:active:not(:disabled) { transform: translateY(2px) }
+.l-btn:focus-visible { outline-offset: -7px }
+.l-btn.quiet { --fill: var(--fog); --on: var(--ink); --wipe: var(--mist) }
+.l-tile .l-btn.quiet, .l-field .l-btn.quiet { --fill: var(--paper) }
+.l-btn.agent { --fill: var(--agent, var(--lime)); --on: var(--ink); --wipe: var(--ink); --on-wipe: var(--paper) }
+.l-btn.small { min-height: 36px; padding: 0 14px; font-size: 15px }
+.l-btn.icon { width: 48px; padding: 0 } .l-btn.icon.small { width: 36px }
+.l-btn:disabled, .l-btn[aria-disabled=true] { --fill: var(--fog); --on: #6f7682; cursor: not-allowed }
+.l-btn[aria-busy=true] { cursor: progress }
+.l-btn[aria-busy=true]::after { content: ""; width: 20px; height: 8px; background: linear-gradient(currentColor 0 0) 0 / 8px 8px no-repeat; animation: l-busy .6s steps(3, jump-none) infinite }
+@keyframes l-busy { to { background-position: 100% 0 } }
+
+/* Link in text */
+.l-link { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-skip-ink: none }
+@media (hover: hover) { .l-link:hover { background: var(--lime); color: var(--ink); text-decoration-color: transparent; box-shadow: 0 0 0 4px var(--lime) } }
+
+/* Status. The shape says what it is, so it also works without colour. */
+.l-tag { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 10px; background: var(--fog); font: 500 14px/1 var(--text); font-stretch: 100%; white-space: nowrap }
+.l-tag svg { width: 10px; height: 10px; shape-rendering: crispEdges; fill: currentColor }
+.l-tag.agent { background: var(--agent) } .l-tag.ink { background: var(--ink); color: var(--paper) }
+
+/* Fields */
+.l-label { display: grid; gap: 8px; font: 500 15px/1.3 var(--text); font-stretch: 100% }
+.l-label > small { font: var(--small); color: var(--slate) }
+.l-field { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; background: var(--fog); font: 400 17px/1.2 var(--text); font-stretch: 100% }
+.l-field input, .l-field select, input.l-field, select.l-field { min-width: 0; flex: 1; border: 0; outline: 0; background-color: transparent; padding: 0 }
+input.l-field { padding: 0 14px; background: var(--fog) }
+.l-field input[type=number] { appearance: textfield } .l-field input::-webkit-inner-spin-button { appearance: none }
+.l-field:focus-within, input.l-field:focus { box-shadow: inset 0 0 0 2px var(--ink); outline: 0 }
+.l-field[data-bad] { box-shadow: inset 0 0 0 2px var(--ink); background: repeating-conic-gradient(var(--mist) 0 25%, var(--fog) 0 50%) 0 0 / 8px 8px }
+.l-field[data-bad] input { background: var(--fog); padding: 4px 6px; margin-left: -6px }
+.l-field ::placeholder { color: var(--slate) }
+
+/* One of several */
+.l-seg { display: inline-flex; background: var(--fog); padding: 4px; gap: 4px }
+.l-seg label { position: relative; cursor: pointer }
+.l-seg input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0 }
+.l-seg span { display: flex; align-items: center; min-height: 40px; padding: 0 16px; font: 500 15px/1 var(--text); font-stretch: 100% }
+.l-seg input:checked + span { background: var(--ink); color: var(--paper) }
+.l-seg input:focus-visible + span { outline: 2px solid currentColor; outline-offset: -5px }
+@media (hover: hover) { .l-seg label:hover input:not(:checked) + span { background: var(--mist) } }
+
+/* On and off */
+.l-switch { appearance: none; margin: 0; width: 48px; height: 28px; cursor: pointer; flex: none; background: linear-gradient(var(--paper) 0 0) 4px 4px / 20px 20px no-repeat #7d8590; transition: background-position 120ms steps(4, end) }
+.l-switch:checked { background-color: var(--ink); background-position: 24px 4px }
+.l-switch:focus-visible { outline: 2px solid var(--paper); outline-offset: -4px }
+.l-check { appearance: none; margin: 0; width: 24px; height: 24px; flex: none; cursor: pointer; background: var(--paper); box-shadow: inset 0 0 0 2px var(--ink) }
+.l-check:checked { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 6px var(--paper), inset 0 0 0 20px var(--ink) }
+
+/* Tile */
+.l-tile { position: relative; background: var(--fog); padding: 24px; overflow: hidden }
+.l-tile.agent { background: var(--agent) } .l-tile.ink { background: var(--ink); color: var(--paper) }
+
+/* Note */
+.l-note { display: flex; gap: 16px; align-items: flex-start; background: var(--fog); padding: 18px 20px; font: 400 16px/1.45 var(--text); font-stretch: 100% }
+.l-note > svg { width: 24px; height: 24px; flex: none }
+
+/* Payment in a list */
+.l-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 14px 0; border-bottom: 2px solid var(--fog) }
+.l-row .pixel { width: 20px; height: 20px; shape-rendering: crispEdges }
+.l-row p { font: 500 16px/1.35 var(--text); font-stretch: 100% } .l-row p + p { font: var(--small); color: var(--slate) }
+.l-row .amount { font: 500 16px/1.35 var(--text); font-stretch: 100%; text-align: right }
+.l-row[data-state=refused] .amount { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--slate) }
+
+/* Table */
+.l-table { width: 100%; border-collapse: collapse; font: 400 16px/1.4 var(--text); font-stretch: 100% }
+.l-table th { text-align: left; font-weight: 500; padding: 10px 16px 10px 0; border-bottom: 4px solid var(--ink) }
+.l-table td { padding: 14px 16px 14px 0; border-bottom: 2px solid var(--fog); vertical-align: top }
+.l-table .n { text-align: right } .l-table tr > :last-child { padding-right: 0 }
+
+/* Code */
+.l-code { position: relative; background: var(--ink); color: #fff }
+.l-code pre { overflow-x: auto; padding: 28px; font: 400 16.5px/1.6 var(--code); tab-size: 2; word-spacing: 0; letter-spacing: 0 }
+.l-code pre:focus-visible { outline-offset: -6px }
+.l-code code { font: inherit }
+.l-code .c { color: var(--ash) } .l-code .s { color: var(--pink) } .l-code .n { color: var(--lime) } .l-code .f { color: #9db0ff }
+.l-code .l-btn { position: absolute; right: 12px; top: 12px; --fill: #24272c; --on: #fff }
+
+/* Tabs */
+.l-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none }
+.l-tabs [role=tab] { appearance: none; border: 0; cursor: pointer; background: none; min-height: 44px; padding: 0 16px; font: 500 16px/1 var(--text); font-stretch: 100%; white-space: nowrap; box-shadow: inset 0 -4px 0 var(--mist) }
+.l-tabs [role=tab][aria-selected=true] { box-shadow: inset 0 -4px 0 var(--ink) }
+.l-tabs [role=tab]:focus-visible { outline-offset: -6px }
+@media (hover: hover) { .l-tabs [role=tab]:hover { background: var(--fog) } }
+
+/* Dialog, message, tip */
+.l-dialog { border: 0; padding: 40px; width: min(480px, calc(100vw - 32px)); background: var(--paper); color: var(--ink) }
+.l-dialog::backdrop { background: repeating-conic-gradient(rgb(255 255 255 / .07) 0 25%, transparent 0 50%) 0 0 / 16px 16px, rgb(0 0 0 / .82) }
+.l-dialog .l-btn.quiet { --fill: var(--fog) }
+.l-dialog h3 + p { margin-top: 12px } .l-dialog .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px }
+.l-toast { display: inline-flex; align-items: center; gap: 14px; background: var(--ink); color: var(--paper); padding: 14px 18px; font: 500 16px/1.35 var(--text); font-stretch: 100%; max-width: 440px }
+.l-toast svg { width: 20px; height: 20px; flex: none; shape-rendering: crispEdges }
+.l-toasts { position: fixed; z-index: 50; left: 50%; bottom: 24px; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center }
+.l-tip { display: inline-block; background: var(--ink); color: var(--paper); padding: 8px 12px; font: 500 14px/1.3 var(--text); font-stretch: 100% }
+
+/* Board: one pixel is one dollar */
+l-board { display: block } l-board svg { width: 100%; height: auto; shape-rendering: crispEdges; overflow: visible }
+.l-agent { display: grid; gap: 14px }
+.l-agent header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px }
+.l-agent header b { font: 500 20px/1.2 var(--text); font-stretch: 100% }
+.l-agent header span { font: 400 16px/1.2 var(--text); font-stretch: 100%; color: var(--slate) }
+
+/* Budget tree: every block is held by an L. Narrow screens turn it by 90 degrees. */
+l-tree { display: block; position: relative; margin-left: 4px; min-height: 250px }
+l-tree svg { overflow: visible; max-width: none; shape-rendering: crispEdges }
+l-tree p { position: absolute; font: 400 14px/1.2 var(--text); font-stretch: 100%; color: var(--slate) }
+l-tree p b { display: block; font-weight: 500; font-size: 15px; color: var(--ink) }
+l-tree p:first-of-type { padding-top: 18px } l-tree p:first-of-type b { display: inline; margin-right: 8px }
+l-tree[tall] p { font-size: 13px } l-tree[tall] p b { font-size: 13px } l-tree[tall] p:first-of-type { padding-top: 0 } l-tree[tall] p:first-of-type b { display: block }
+
+/* Arrangement */
+.l-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px }
+.l-form, .l-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 24px } .l-pair { gap: 16px }
+.l-boards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 32px }
+.l-desk { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 24px; margin-top: 32px } .l-desk > :first-child { min-height: 60px; flex: 1 1 260px }
+.l-tile .pic { height: 200px; margin: 24px auto 0 } .l-tile > .l-heading + p { margin-top: 8px }
+.l-empty { display: grid; justify-items: start; gap: 12px } .l-empty h4 { margin-top: 8px } .l-empty .l-btn { margin-top: 12px }
+
+/* Navigation */
+.l-nav { display: flex; align-items: center; gap: 32px; min-height: 72px }
+.l-nav .logo { display: block; margin-right: auto } .l-nav .logo svg { height: 24px; width: auto }
+.l-nav a:not(.l-btn, .logo) { font: 500 16px/1 var(--text); font-stretch: 100%; text-decoration: none; padding: 12px 0 }
+@media (hover: hover) { .l-nav a:not(.l-btn, .logo):hover { box-shadow: inset 0 -4px 0 var(--lime) } }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto }
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important }
+}

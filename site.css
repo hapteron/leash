@@ -1,0 +1,79 @@
+/* The page itself. Components are in leash.css. */
+.wrap { width: min(100% - 64px, 1376px); margin-inline: auto }
+section { padding-top: 144px }
+.head { display: grid; grid-template-columns: 7fr 5fr; gap: 24px 64px; align-items: end; margin-bottom: 48px }
+.head p { max-width: 54ch }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px }
+.skip { position: absolute; left: 32px; top: -80px; z-index: 9 } .skip:focus { top: 12px }
+
+.hero { position: relative; z-index: 0; height: max(720px, min(100svh, 1000px)); overflow: hidden; background: linear-gradient(#eef0f3 40%, #fff 78%) }
+.hero canvas { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+/* The field fades into the page. A layer above it is much faster than a mask. */
+.hero::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(rgb(255 255 255 / 0) 60%, #fff 80%) }
+.hero .wrap { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none }
+.hero a { pointer-events: auto }
+.lead { display: grid; grid-template-columns: 7fr 5fr; gap: 24px 64px; align-items: end; padding-bottom: 48px }
+.lead h1 { max-width: 11em } .lead .actions { margin-top: 24px } .lead p:first-child { max-width: 50ch }
+.motion { position: absolute; z-index: 2; right: 32px; top: 84px }
+.hero.flat::after { content: ""; position: absolute; inset: 120px 32px auto; height: 260px; background: url("logo/leash.svg") center / contain no-repeat }
+.state { align-items: center } .state svg { flex: none }
+.nav-wide { display: contents }
+
+.try { padding: 32px 32px 32px }
+.desk { display: grid; grid-template-columns: 4fr 8fr; gap: 24px 32px; align-items: center; margin-top: 40px; padding-top: 28px; border-top: 4px solid var(--paper) }
+.said { min-height: 84px } .said p + p { margin-top: 6px; max-width: 46ch }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end }
+
+.way { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px 16px }
+.way .l-tile { padding: 16px; aspect-ratio: 1.24; display: grid; place-items: center } .way svg { width: 100%; height: auto }
+.way h3 { display: flex; align-items: center; gap: 14px; margin: 24px 0 10px } .way .l-rail { font-size: 30px }
+.way p { font-size: 17px; max-width: 34ch }
+
+.costs { --cut: 16px; padding: 48px } .costs .l-link:hover { background: var(--ink); color: var(--paper); box-shadow: 0 0 0 4px var(--ink) }
+.pillars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; margin: 24px 0 40px }
+.pillars li { display: grid; grid-template-rows: auto auto 1fr; justify-items: start }
+.pillars svg { height: 384px; width: auto; shape-rendering: crispEdges }
+.pillars b { font-size: 30px; margin: 20px 0 8px } .pillars span { font: 400 16px/1.35 var(--text); font-stretch: 100%; max-width: 20ch }
+
+.stream { background: var(--ink); color: var(--paper); margin-top: 144px; padding: 0 0 96px; overflow: hidden }
+.stream canvas { width: 100%; min-width: 1100px; height: auto; image-rendering: auto }
+.stream .count { font-size: 200px; margin: 48px 0 56px; white-space: nowrap }
+.stream .head { margin: 0; align-items: start } .stream .head p + p { margin-top: 16px } .stream .dim { color: var(--ash) } .stream .l-btn { margin-top: 28px; --wipe: var(--paper); --on-wipe: var(--ink) }
+
+.cases { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 400px; gap: 16px }
+.cases li { --cut: 16px; padding: 32px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px }
+.cases .big { grid-column: span 2 } .cases .tall { grid-row: span 1 }
+.cases h3 { max-width: 17em } .cases p { margin-top: 10px; max-width: 40ch; font-size: 17px }
+.cases .pic { flex: 1; min-height: 0; width: 100%; margin: 0 }
+.cases .big { flex-direction: row } .cases .big > div { flex: 0 0 36% } .cases .big .pic { height: 100% }
+
+#code .l-tabs { margin-bottom: 16px }
+.checked { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px 16px }
+.checked .patch { width: 100%; height: auto; background: var(--fog) } .checked dt { margin: 24px 0 10px } .checked dd { font-size: 17px; color: var(--slate); max-width: 36ch }
+
+footer { background: var(--ink); color: var(--paper); margin-top: 160px; padding-top: 96px; overflow: hidden }
+.foot { display: grid; grid-template-columns: 6fr 3fr 3fr; gap: 48px 32px; padding-bottom: 112px }
+.foot li + li { margin-top: 12px } .foot a:not(.l-btn) { text-decoration: none; font-size: 17px } .foot a:not(.l-btn):hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px }
+.l-btn.dark { --fill: #24272c; --wipe: var(--paper); --on-wipe: var(--ink) }
+.giant svg { width: 100%; height: auto; margin-bottom: 64px }
+
+@media (max-width: 1360px) { .stream .count { font-size: 160px } }
+@media (max-width: 1000px) {
+  .stream .count { font-size: 100px }
+  .head, .lead, .desk, .foot { grid-template-columns: 1fr }
+  .way, .checked { grid-template-columns: repeat(2, 1fr) }
+  .cases { grid-template-columns: 1fr 1fr } .cases .tall { grid-column: span 1 }
+  .pillars { grid-template-columns: repeat(3, 1fr); row-gap: 40px } .pillars svg { height: 256px }
+  .buttons { justify-content: flex-start }
+}
+@media (max-width: 760px) {
+  .stream .count { font-size: 50px }
+  section { padding-top: 96px } .wrap { width: calc(100% - 40px) } .wide { display: none }
+  .head { margin-bottom: 32px } .motion { right: 20px }
+  .hero { height: max(700px, 100svh) } .lead { padding-bottom: 32px; gap: 16px }
+  .hero canvas { height: 72% } .hero::before { background: linear-gradient(rgb(255 255 255 / 0) 46%, #fff 60%) }
+  .try { padding: 20px } .costs { padding: 28px 20px } .stream, footer { margin-top: 96px }
+  .buttons .l-btn { flex: 1 1 40% }
+  .cases { grid-template-columns: 1fr; grid-auto-rows: auto } .cases .big { grid-column: auto; flex-direction: column } .cases li { min-height: 420px; padding: 24px } .cases .big > div { flex: none } .cases .pic, .cases .big .pic { height: 240px; flex: 1 }
+}
+@media (max-width: 520px) { .costs, .cases li { --cut: 8px } .l-code pre { padding: 64px 20px 24px } .pillars b { font-size: 20px } .pillars span { font-size: 14px } .pillars li { min-width: 0 } .way { grid-template-columns: 1fr } .way .l-tile { aspect-ratio: 1.5 } .checked { grid-template-columns: 1fr } }
