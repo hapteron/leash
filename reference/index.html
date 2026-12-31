@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEASH testnet results, spending limits and gas costs</title>
+<meta name="description" content="What LEASH tested on X Layer, which tokens worked with x402, and how local gas measurements compare with testnet results. Includes sources and limitations.">
+<link rel="canonical" href="https://leash.hapteron.org/reference/">
+<link rel="alternate" type="text/markdown" href="https://leash.hapteron.org/reference/index.md">
+<link rel="describedby" href="https://leash.hapteron.org/llms.txt">
+<meta property="og:title" content="LEASH testnet results, spending limits and gas costs">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://leash.hapteron.org/reference/">
+<meta property="og:image" content="https://leash.hapteron.org/logo/social.png">
+<link rel="icon" href="../logo/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../leash.css">
+<link rel="stylesheet" href="reference.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "@id": "https://leash.hapteron.org/reference/#article",
+  "headline": "LEASH testnet results, spending limits and gas costs",
+  "mainEntityOfPage": "https://leash.hapteron.org/reference/",
+  "isPartOf": {"@id": "https://leash.hapteron.org/#website"},
+  "about": {"@id": "https://leash.hapteron.org/#software"},
+  "inLanguage": "en",
+  "citation": "https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md"
+}
+</script>
+</head>
+<body>
+<nav class="l-nav" aria-label="Main">
+  <a class="logo" href="../" aria-label="LEASH home"><img src="../logo/leash.svg" alt="LEASH" width="120" height="24"></a>
+  <a href="index.md">Markdown</a>
+  <a class="l-btn small" href="https://github.com/hapteron/leash">GitHub</a>
+</nav>
+<main>
+<article>
+<header>
+  <p class="l-small">X Layer testnet · Chain ID 1952 · December 2026</p>
+  <h1 class="l-title">LEASH testnet results, spending limits and gas costs</h1>
+  <p>LEASH is a set of smart contracts and a TypeScript SDK for giving AI agents spending limits. The vault that holds the tokens checks every payment against the agent’s budget and the budgets above it.</p>
+  <p class="l-note">LEASH has run on the X Layer testnet with test tokens. It has no mainnet deployment or independent audit. The examples below use test funds or simulated amounts.</p>
+</header>
+<section id="limits">
+  <h2>Why can a vault refuse $15 when the agent has $16 left?</h2>
+  <p>In the <a href="../#budgets">payment demo</a>, Buyer 2 has spent $4 of its $20 daily limit. Its team, Purchasing, has spent $28 of $40. A $15 payment would take the team to $43, so the vault refuses it. A $12 payment fits both limits.</p>
+  <p>The contract counts spending over a configured period, such as a day. The agent and its parents also have to be active, the payee must be allowed, and the vault needs enough free funds. The <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#budgets">budget rules</a> explain how a guaranteed share affects the amount available.</p>
+</section>
+<section id="x402">
+  <h2>Which tokens worked for one-time x402 payments?</h2>
+  <p>On the X Layer testnet, a shop could collect a reserved payment in test USDT and test USDC. Test USDG did not accept the vault’s contract signature. These results apply to the specific test contracts used in December 2026.</p>
+  <p>The token needs to support EIP-3009 transfers and ERC-1271 contract signatures. A payment service collecting for a shop must also accept contract signatures. The team has not tested a third-party x402 collection service. See the <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#on-the-testnet">testnet report</a> and the <a href="https://github.com/hapteron/leash/blob/main/sdk/README.md#one-time-payments-for-x402">x402 SDK example</a>.</p>
+</section>
+<section id="gas">
+  <h2>How much gas did a payment use?</h2>
+  <p>One ML-DSA-65 payment used 159,030 gas on the local development chain and 159,750 gas on the X Layer testnet. Gas measures work. The fee in tokens also depends on the gas price.</p>
+  <table class="l-table">
+    <thead><tr><th scope="col">Operation</th><th scope="col">Environment</th><th scope="col" class="n">Gas</th></tr></thead>
+    <tbody>
+      <tr><td>One ML-DSA-65 payment, one level below the owner</td><td>Local</td><td class="n">159,030</td></tr>
+      <tr><td>One ML-DSA-65 payment</td><td>X Layer testnet</td><td class="n">159,750</td></tr>
+      <tr><td>50 payments sharing one key and one signature</td><td>Local</td><td class="n">1,036,792 total</td></tr>
+      <tr><td>Collect a one-time payment in test USDT</td><td>X Layer testnet</td><td class="n">90,971</td></tr>
+      <tr><td>Collect a one-time payment in test USDC</td><td>X Layer testnet</td><td class="n">94,958</td></tr>
+    </tbody>
+  </table>
+  <p>The local benchmark uses whole transactions with real signatures. To reproduce it, follow the <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/CONTRIBUTING.md">build instructions</a> and run <code>npm run gas</code>. Compare the <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#gas-costs">local measurements</a> with the <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#on-the-testnet">testnet measurements</a>.</p>
+</section>
+<section id="stream">
+  <h2>What does one million payments mean?</h2>
+  <p>In the local benchmark, a buyer reserved funds for 1,048,576 units of service from a single seller. The buyer paid for each unit off chain. The seller could then claim the total in one transaction.</p>
+  <p>Reserving the stream used 209,175 gas and claiming it used 73,490. That comes to about 0.27 gas per unit for a fully used stream. There were two on-chain transactions. This measures the cost per unit. The experiment did not measure throughput.</p>
+  <p>Read the <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#gas-costs">benchmark table</a> and the <a href="https://github.com/hapteron/leash/blob/main/sdk/README.md#streams-of-small-payments">stream example</a>.</p>
+</section>
+<section id="scope">
+  <h2>What did the proofs and tests cover?</h2>
+  <p>The Lean proofs cover a model of budgets, reservations and stops. The team tested the Solidity implementation against the model. An agent can still pay for the wrong thing within its budget, and a token issuer can still freeze funds.</p>
+  <p>See <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/lean/README.md#what-is-different-in-the-contract">how the model differs from the contract</a> and <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#what-is-not-guaranteed">what the contract cannot guarantee</a>.</p>
+</section>
+</article>
+</main>
+<footer><a href="../">LEASH home</a><a href="../#privacy">Privacy</a><a href="../llms.txt">Documentation index</a></footer>
+</body>
+</html>

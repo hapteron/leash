@@ -1,0 +1,19 @@
+body { width: min(100% - 64px, 1120px); margin-inline: auto }
+article { max-width: 740px; margin: 72px auto 112px }
+header .l-small { display: inline-block; background: var(--lime); padding: 6px 12px }
+h1 { margin: 24px 0 }
+h2 { font: var(--heading); letter-spacing: -.02em; text-wrap: balance }
+section { margin-top: 56px; scroll-margin-top: 32px }
+p, table { margin-top: 16px }
+article a, footer a { text-underline-offset: 4px }
+article a:hover, footer a:hover { background: var(--lime) }
+footer { border-top: 2px solid; display: flex; flex-wrap: wrap; gap: 12px 24px; padding-block: 24px 48px; font-size: 16px }
+@media (max-width: 600px) {
+  body { width: calc(100% - 40px); font-size: 17px }
+  article { margin: 32px auto 64px }
+  .l-nav { gap: 12px }
+  .logo img { width: 88px; height: auto }
+  .l-table { font-size: 14px; overflow-wrap: anywhere }
+  .l-table th, .l-table td { padding-right: 8px }
+  .l-table .n { width: 80px; padding-right: 0 }
+}

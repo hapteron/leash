@@ -1,4 +1,15 @@
+# Search and user-initiated retrieval of public pages.
+User-agent: OAI-SearchBot
+User-agent: Claude-SearchBot
+User-agent: PerplexityBot
+Allow: /
+
 User-agent: *
 Allow: /
+
+# Separate training crawlers.
+User-agent: GPTBot
+User-agent: ClaudeBot
+Disallow: /
 
 Sitemap: https://leash.hapteron.org/sitemap.xml

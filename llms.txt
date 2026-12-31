@@ -1,0 +1,20 @@
+# LEASH
+
+> LEASH provides smart contracts and a TypeScript SDK for setting AI agent spending limits. It runs on the X Layer testnet (chain ID 1952). There is no mainnet deployment or independent audit.
+
+## Website
+
+- [LEASH: budgets for AI agents that pay on their own](https://leash.hapteron.org/index.md): LEASH sets daily stablecoin spending limits for AI agents on the X Layer testnet. Try a simulated payment and explore the TypeScript SDK.
+- [LEASH testnet results, spending limits and gas costs](https://leash.hapteron.org/reference/index.md): What LEASH tested on X Layer, which tokens worked with x402, and how local gas measurements compare with testnet results. Includes sources and limitations.
+
+## Project documentation
+
+- [Project overview](https://raw.githubusercontent.com/hapteron/leash/main/README.md): Purpose, status and examples
+- [TypeScript SDK](https://raw.githubusercontent.com/hapteron/leash/main/sdk/README.md): Building the SDK, sending a payment and recovering after a timeout
+- [Smart contracts](https://raw.githubusercontent.com/hapteron/leash/main/contracts/README.md): Budget rules, guarantees, limitations and gas measurements
+- [Lean proofs](https://raw.githubusercontent.com/hapteron/leash/main/lean/README.md): The model and how it differs from the deployed contracts
+- [Build and test](https://raw.githubusercontent.com/hapteron/leash/main/CONTRIBUTING.md): Development tools and reproducible tests
+
+## Optional
+
+- [Combined website text](https://leash.hapteron.org/llms-full.txt): All pages in the sitemap, with source links
