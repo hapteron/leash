@@ -68,7 +68,8 @@
 </head>
 <body>
 <a class="skip l-btn" href="#main">Skip to the content</a>
-<header class="hero" id="hero">
+<header class="opening" id="hero">
+<div class="eye">
   <picture>
     <source media="(max-width: 559px)" type="image/avif" srcset="picture/hero-phone-780.avif 2x, picture/hero-phone-1170.avif 3x" width="780" height="800">
     <source media="(max-width: 559px)" type="image/webp" srcset="picture/hero-phone-780.webp 2x, picture/hero-phone-1170.webp 3x" width="780" height="800">
@@ -78,6 +79,9 @@
     <img src="picture/hero-wide-1280.webp" srcset="picture/hero-wide-1280.webp 1280w, picture/hero-wide-2000.webp 2000w, picture/hero-wide-2600.webp 2600w" sizes="125vw" width="2000" height="1000" fetchpriority="high" alt="LEASH, written with black blocks on a floor of white ones. Coloured blocks, the payments, run between the letters.">
   </picture>
   <canvas id="field" aria-hidden="true"></canvas>
+  <button class="l-btn quiet icon small motion" type="button" id="motion" aria-label="Pause the animation" hidden><svg class="l-icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1L5 1L5 11L2 11ZM7 1L10 1L10 11L7 11Z"/></svg></button>
+</div>
+<div class="hero">
   <div class="wrap"><nav class="l-nav" aria-label="Main">
   <a class="logo" href="#hero" aria-label="LEASH, start page"><svg viewBox="0 0 40 8" role="img" aria-label="LEASH" shape-rendering="crispEdges" height="24"><path fill="currentColor" d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3ZM9 0L16 0L16 2L11 2L11 3L16 3L16 5L11 5L11 6L16 6L16 8L9 8ZM17 0L24 0L24 8L22 8L22 5L19 5L19 8L17 8ZM19 2L19 3L22 3L22 2ZM25 0L32 0L32 2L27 2L27 3L32 3L32 8L25 8L25 6L30 6L30 5L25 5ZM33 0L35 0L35 3L38 3L38 0L40 0L40 8L38 8L38 5L35 5L35 8L33 8Z"/><path fill="currentColor" d="M6 0H8V2H6Z"/></svg></a>
   <a class="wide" href="#payment">How it works</a><a class="wide" href="#costs">Costs</a><a class="wide" href="reference/">Test results</a><a href="blog/">Blog</a>
@@ -87,17 +91,29 @@
       <h1 class="l-display">Budgets for AI agents that pay on their own</h1>
       <div>
         <p>LEASH gives AI agents daily spending limits. An owner deposits stablecoins into a vault on the X Layer testnet. The vault checks every payment against the agent’s limit and its team’s budget.</p>
-        <p class="actions"><a class="l-btn" href="https://github.com/hapteron/leash/blob/main/sdk/README.md">Read the guide</a><a class="l-btn quiet" href="#budgets">Try a payment</a></p>
+        <p class="actions"><a class="l-btn" href="https://github.com/hapteron/leash/blob/main/sdk/README.md">Read the guide</a><a class="l-btn quiet" href="#try">Try a payment</a></p>
       </div>
       <a class="chain" href="#testnet"><img src="logo/x-layer-black.svg" alt="LEASH on the X Layer testnet" width="162" height="40"></a>
       <p class="state">LEASH runs on the testnet of X Layer. It is not on the mainnet yet, and no third party has audited it. <a class="l-link" href="reference/">See the test results</a></p>
     </div>
   </div>
-  <button class="l-btn quiet icon small motion" type="button" id="motion" aria-label="Pause the animation" hidden><svg class="l-icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1L5 1L5 11L2 11ZM7 1L10 1L10 11L7 11Z"/></svg></button>
+</div>
+<section class="mark" id="mark" aria-labelledby="mark-title">
+  <div class="stage wrap">
+    <div class="sign">
+      <svg viewBox="0 0 8 8" aria-hidden="true" shape-rendering="crispEdges"><path d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3Z"/><path class="square" d="M6 0H8V2H6Z"/></svg>
+      <p class="all"><b class="l-rail">$24</b> <span>a day for<br>all agents</span></p>
+      <p class="one"><b class="l-rail">$10</b> <span>a day for<br>one agent</span></p>
+      <p class="pay"><b class="l-rail">$4</b></p>
+    </div>
+    <div class="about"><h2 class="l-title" id="mark-title">Two limits and a payment</h2>
+    <p>The owner sets a limit for all agents, and a smaller one for each of them. A payment has to be within both. This is also the logo of LEASH.</p></div>
+  </div>
+</section>
 </header>
 <main id="main">
 
-<section class="wrap" id="payment">
+<section class="wrap" id="payment"><span id="try"></span>
   <l-payment id="budgets">
     <div class="stage">
       <div class="about"><h2 class="l-title">How it works</h2>
@@ -117,12 +133,13 @@
   <div class="wrap words"><h2 class="l-title">What a payment costs</h2>
   <p>Local gas cost per payment, rounded. Each layer of a tower is 10,000 gas. An <span class="whole">ML-DSA-65</span> signature is 3,309 bytes, about 51 times the size of a 65-byte wallet signature. Agents that share a key also share the signature, so each payment costs less.</p></div>
   <div class="plane"><picture class="ground">
-    <source media="(max-width: 760px)" type="image/avif" srcset="picture/costs-phone-780.avif 2x, picture/costs-phone-1170.avif 3x" width="780" height="2000">
-    <source media="(max-width: 760px)" type="image/webp" srcset="picture/costs-phone-780.webp" width="780" height="2000">
-    <source media="(min-resolution: 1.5dppx)" type="image/avif" srcset="picture/costs-2400.avif">
-    <source type="image/avif" srcset="picture/costs-1600.avif">
-    <img src="picture/costs-1600.webp" width="2880" height="2120" loading="lazy" decoding="async" alt="Six towers of blocks on a lime field, one for each way to pay. The white one is an ordinary wallet, and the last one has no height.">
+    <source media="(max-width: 760px)" type="image/avif" srcset="picture/costs-floor-phone-780.avif 2x, picture/costs-floor-phone-1170.avif 3x" width="780" height="2000">
+    <source media="(max-width: 760px)" type="image/webp" srcset="picture/costs-floor-phone-780.webp" width="780" height="2000">
+    <source media="(min-resolution: 1.5dppx)" type="image/avif" srcset="picture/costs-floor-2400.avif">
+    <source type="image/avif" srcset="picture/costs-floor-1600.avif">
+    <img src="picture/costs-floor-1600.webp" width="2880" height="2120" loading="lazy" decoding="async" alt="">
   </picture>
+  <div class="grow" role="img" aria-label="Six towers of blocks on a lime field, one for each way to pay. The white one is an ordinary wallet, and the last one has no height."><div><i></i><i></i><i></i><i></i><i></i></div><b></b><b></b><b></b><b></b><b></b></div>
   <ol class="towers"><li><b class="l-rail">83,000</b><span class="unit"> gas per payment. </span><span>One payment, signed by an ordinary wallet</span></li><li><b class="l-rail">159,000</b><span class="unit"> gas per payment. </span><span>One agent with a post-quantum key</span></li><li><b class="l-rail">85,000</b><span class="unit"> gas per payment. </span><span>2 agents share a signature</span></li><li><b class="l-rail">31,000</b><span class="unit"> gas per payment. </span><span>10 agents share a signature</span></li><li><b class="l-rail">21,000</b><span class="unit"> gas per payment. </span><span>50 agents share a signature</span></li><li><b class="l-rail">0.27</b><span class="unit"> gas per payment. </span><span>A stream of a million payments</span></li></ol></div>
   <div class="wrap fine"><p class="once">Before the first payment, a vault costs 3,454,451 gas, a new post-quantum key 512,868 and a new agent 242,514, once each.</p>
   <p class="l-small">Gas of whole transactions with real signatures, measured on a local chain in December 2026. <a class="l-link" href="https://github.com/hapteron/leash/blob/main/contracts/README.md#gas-costs">See all gas costs</a></p></div>
@@ -221,12 +238,12 @@ sh hapteron/bindings/build.sh
 </main>
 
 <footer>
-  <picture class="night">
+  <div class="night"><picture>
     <source media="(max-width: 559px)" type="image/avif" srcset="picture/night-phone-780.avif 2x, picture/night-phone-1170.avif 3x" width="780" height="800">
     <source media="(max-width: 559px)" type="image/webp" srcset="picture/night-phone-780.webp" width="780" height="800">
     <source type="image/avif" srcset="picture/night-1440.avif 1440w, picture/night-2160.avif 2160w, picture/night-2880.avif 2880w" sizes="75vw">
     <img src="picture/night-1440.webp" srcset="picture/night-1440.webp 1440w, picture/night-2160.webp 2160w" sizes="75vw" width="1440" height="720" loading="lazy" decoding="async" alt="The same field at night. The word LEASH gives light, and payments run towards it.">
-  </picture>
+  </picture><i></i><i></i><i></i><i></i><i></i></div>
   <div class="wrap">
     <div class="foot">
       <div><h2 class="l-title">Try it on the testnet</h2><p class="actions"><a class="l-btn agent" data-agent="lime" href="https://github.com/hapteron/leash/blob/main/sdk/README.md">Read the guide</a><a class="l-btn dark" href="https://github.com/hapteron/leash">View on GitHub</a></p><img class="chain" src="logo/x-layer-white.svg" alt="X Layer" width="162" height="40" loading="lazy"></div>

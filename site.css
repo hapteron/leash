@@ -20,25 +20,37 @@ section { padding-top: var(--part) } main p { text-wrap: pretty } .whole, .hero 
 .plane .ground { z-index: -2 } .plane .ground img { inset: 0 0 auto; height: auto; margin-top: var(--up, 0) } .plane::before { content: ""; position: absolute; inset: 0; z-index: -1 }
 
 /* ---------- the first screen ---------- */
-/* --low: the words need this much at the bottom, and the letters of the picture stand above it. In the picture they end 628 units below its upper side. It shows 2000 units from left to right,
+/* .eye holds the picture. The words stand in front of it on a white sheet, .hero.
+   --low: the words need this much at the bottom, and the letters of the picture stand above it. In the picture they end 628 units below its upper side. It shows 2000 units from left to right,
    or 2600 for a window that is wide and low: there the letters are smaller, so more of the field can be seen. */
-.hero { --low: 320px; --h: max(24.16vw + var(--low), min(100svh, 1200px)); position: relative; z-index: 0; height: var(--h); overflow: hidden; background: linear-gradient(#f4f7fd 40%, #fff 78%) }
+.opening { --low: 320px; --h: max(24.16vw + var(--low), min(100svh, 1200px)); position: relative; z-index: 0; display: grid; grid-template-columns: minmax(0, 1fr) }
+.eye { grid-area: 1 / 1 / span 2; position: absolute; z-index: 0; inset: 0 0 auto; height: var(--h); overflow: hidden; background: linear-gradient(#f4f7fd 40%, #fff 78%) }
 /* hero.js draws in the scale of this picture, so the payments in it can begin to move without a jump. */
-.hero picture { position: absolute; z-index: -3; inset: 0 } .hero .clear { z-index: -2 }
-.hero picture img { position: absolute; top: 0; left: 50%; translate: -50% 0; width: min(125%, (var(--h) - var(--low)) * 3.18471); max-width: none; height: auto }
-@media (min-width: 1001px) and (min-aspect-ratio: 16/9), (min-width: 1001px) and (max-width: 1290px) and (min-aspect-ratio: 3/2) { .hero picture img { width: min(162.5%, (var(--h) - var(--low)) * 4.140127) } }
-.hero canvas { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100% }
-.hero .clear, .hero canvas { opacity: 0; transition: opacity .3s linear } .hero.live .clear, .hero.live canvas { opacity: 1 }
+.eye picture { position: absolute; z-index: -3; inset: 0 } .eye .clear { z-index: -2 }
+.eye picture img { position: absolute; top: 0; left: 50%; translate: -50% 0; width: min(125%, (var(--h) - var(--low)) * 3.18471); max-width: none; height: auto }
+@media (min-width: 1001px) and (min-aspect-ratio: 16/9), (min-width: 1001px) and (max-width: 1290px) and (min-aspect-ratio: 3/2) { .eye picture img { width: min(162.5%, (var(--h) - var(--low)) * 4.140127) } }
+.eye canvas { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100% }
+.eye .clear, .eye canvas { opacity: 0; transition: opacity .3s linear } .live .clear, .live canvas { opacity: 1 }
 /* The field fades into the page. A layer above it is much faster than a mask. */
-.hero::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(rgb(255 255 255 / 0) calc(100% - var(--low) - 10px), rgb(255 255 255 / .9) calc(100% - var(--low) + 84px), #fff calc(100% - 60px)) }
-.hero > .wrap { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; pointer-events: none }
+.hero { grid-area: 1 / 1; position: relative; z-index: 1; height: var(--h); pointer-events: none } .hero::before { content: ""; position: absolute; inset: 0; z-index: 0; background: linear-gradient(rgb(255 255 255 / 0) calc(100% - var(--low) - 10px), rgb(255 255 255 / .9) calc(100% - var(--low) + 84px), #fff calc(100% - 60px)) }
+.hero > .wrap { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column }
 .hero a { pointer-events: auto }
 .lead { row-gap: 32px; margin-top: auto; padding-bottom: 48px } .lead h1 { grid-column: 1 / span 7 } .lead > div { grid-column: 8 / -1 } .lead p:first-child { max-width: 30.7em; font-size: clamp(16px, 1.25vw, 18px); text-box: trim-start cap alphabetic }
 .motion { position: absolute; z-index: 2; right: max(var(--side), 50% - 688px); top: 84px } .motion[hidden] { display: none }
 /* The logo of X Layer is never smaller than 162 x 40 px, and nothing is closer to it than 32 px. Smaller, there is only its icon for small sizes. */
 .chain { width: fit-content } .chain:focus-visible { outline-offset: 6px } .lead .chain { grid-area: 2 / 8 / auto / -1 } .foot .chain { margin-top: 48px }
 .state { grid-area: 2 / 1 / auto / span 6; align-self: center; max-width: 38.1em; font: 400 16px/1.45 var(--text); text-box: trim-both cap alphabetic }
-#payment { padding-top: calc(var(--part) - 48px) }
+
+/* ---------- the logo is a picture of the rules: two limits and a payment. --size: how large it is. One unit of it is an eighth ---------- */
+.mark { grid-area: 2 / 1; position: relative; z-index: 1; padding: var(--part) 0 0; pointer-events: none } .mark p { text-wrap: pretty } .mark .stage { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); align-items: center }
+.sign { --size: min((min(100vw, 1440px) - 64px - 11 * 32px) / 2 + 5 * 32px, 100svh - 144px); grid-column: 1 / span 6; position: relative; width: var(--size); height: var(--size) } .sign svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--ink) } .sign .square { fill: var(--lime) }
+.sign p { position: absolute; display: flex; align-items: center; gap: .7em; height: 25%; color: var(--paper); font: 500 max(13px, var(--size) / 28)/1.25 var(--text); letter-spacing: -.01em; white-space: nowrap } .sign b { font-size: calc(var(--size) / 6.72); line-height: 1 }
+.sign .all { inset: auto 0 0; padding-left: calc(var(--size) / 24) } .sign .one { inset: 37.5% 0 auto 37.5%; padding-left: calc(var(--size) / 24) } .sign .pay { inset: 0 0 auto 75%; justify-content: center; color: var(--ink) }
+.mark .about { grid-column: 8 / -1 }
+
+#payment { position: relative; padding-top: var(--part); scroll-margin-top: calc(-56px - var(--part)) } #try { position: absolute; bottom: calc(100svh - 96px) }
+/* The demo stands still while the scrolling makes two payments. Its height has to fit into the window for this. */
+@media (min-width: 1280px) and (min-height: 660px) and (prefers-reduced-motion: no-preference), (min-width: 1360px) and (min-height: 636px) and (prefers-reduced-motion: no-preference) { #payment:not(.used):has(> l-payment:defined) { height: calc(var(--part) + 290svh) } #payment { scroll-margin-top: calc(-88px - var(--part)) } #payment > l-payment { position: sticky; top: var(--top, 0) } }
 
 /* ---------- costs: a lime field with towers. Their left sides are on the columns 1, 3, 5, 7, 9 and 11. The places of their lower corners come from src/world ---------- */
 .costs { position: relative; z-index: 0; background: #bcf147; margin-top: var(--part); padding: 0; overflow: clip } .costs .l-link:hover { background: var(--ink); color: var(--paper); box-shadow: 0 0 0 4px var(--ink) }
@@ -47,6 +59,15 @@ section { padding-top: var(--part) } main p { text-wrap: pretty } .whole, .hero 
 @media (min-width: 1586px) { .costs .plane::before { background: linear-gradient(90deg, #bcf147, rgb(188 241 71 / 0) 9%, rgb(188 241 71 / 0) 91%, #bcf147) } }
 .towers li { --i: 0; position: absolute; top: 0; left: calc(6.6% + 14.804% * var(--i)); margin-top: calc(var(--lift) + 24% + 3.695% * var(--i)); width: 13.6%; padding-top: 17px }
 .towers li:nth-child(2) { --i: 1 } .towers li:nth-child(3) { --i: 2 } .towers li:nth-child(4) { --i: 3 } .towers li:nth-child(5) { --i: 4 } .towers li:nth-child(6) { --i: 5 }
+/* The towers stand on the picture of the floor. All of them are the same one: a lower tower is deeper in the floor, and the floor cuts it off. --down: how deep it is, from 0 (the highest tower) to 1. The numbers come from src/world/towers.py */
+.grow { --tower: image-set(url("picture/tower.avif") type("image/avif"), url("picture/tower.webp") type("image/webp")); --white: image-set(url("picture/tower-white.avif") type("image/avif"), url("picture/tower-white.webp") type("image/webp")); --shade: image-set(url("picture/tower-shade.avif") type("image/avif"), url("picture/tower-shade.webp") type("image/webp"));
+  --x: 6.61%; --y: 49.81%; --dx: 14.804%; --dy: 5.02%; --rise: 84.36%; position: absolute; z-index: -2; inset: 0 0 auto; margin-top: var(--up, 0); aspect-ratio: 2880 / 2120 }
+.grow b, .grow i { --i: 0; --down: .479; position: absolute; left: calc(var(--x) - .056% + var(--dx) * var(--i)); top: calc(var(--y) - 29.88% + var(--dy) * var(--i)); width: 7.67%; aspect-ratio: 221 / 670; clip-path: polygon(0 0, 100% 0, 100% 90.15%, 99.25% 90.15%, 65.1% 100.12%, .73% 94.84%, 0 94.84%) }
+.grow :nth-of-type(2) { --i: 1; --down: 0 } .grow :nth-of-type(3) { --i: 2; --down: .467 } .grow :nth-of-type(4) { --i: 3; --down: .8026 } .grow :nth-of-type(5) { --i: 4; --down: .8696 }
+.grow b::before, .grow i::before { content: ""; position: absolute; inset: 0; background: var(--tower) 0 0 / 100% 100%; translate: 0 calc(var(--rise) * var(--down)) }
+.grow b:first-of-type { --down: 0; --rise: 73.99%; left: calc(var(--x) - .05%); top: calc(var(--y) - 17.07%); width: 7.64%; aspect-ratio: 220 / 398; clip-path: polygon(0 0, 100% 0, 100% 83.36%, 99.59% 83.36%, 65.16% 100.14%, .62% 91.25%, 0 91.25%) } .grow b:first-of-type::before { background-image: var(--white) }
+.grow div { position: absolute; inset: 0; opacity: .24 } .grow i { left: calc(var(--x) - 2.312% + var(--dx) * var(--i)); top: calc(var(--y) - 6.293% + var(--dy) * var(--i)); width: 34.93%; aspect-ratio: 1006 / 602; clip-path: polygon(5.65% 25.05%, 6.62% 22.16%, 28.26% 16.95%, 29.2% 14.05%, 100% 14.05%, 100% 100%, 5.65% 100%) }
+.grow i::before { background-image: var(--shade); translate: calc(-65.22% * var(--down)) calc(-61.1% * var(--down)) }
 .towers .unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } .towers b { display: block; font-size: 30px; margin-bottom: 8px } .towers span { display: block; font: 400 16px/1.3 var(--text) }
 .costs .fine { position: absolute; z-index: 1; left: 0; right: 0; bottom: var(--part); pointer-events: none } .costs .fine p { grid-column: 1 / span 4; pointer-events: auto } .costs .once { margin-bottom: 12px; font-size: 17px; line-height: 1.42 } .costs .fine p:last-child { text-box: trim-end cap alphabetic }
 
@@ -91,8 +112,8 @@ l-stream { display: block; aspect-ratio: 4; min-width: 1100px; background: #000 
 .answers p { max-width: 40.5em; padding: 0 42px 28px 0 } @media (hover: hover) { .answers summary:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px } }
 
 /* ---------- the last picture: the field at night ---------- */
-footer { position: relative; z-index: 0; background: var(--ink); color: var(--paper); margin-top: var(--part); padding-bottom: 48px; overflow: hidden }
-.night { display: block; position: relative; width: 100%; max-height: 840px; aspect-ratio: 2 } .night img { width: 100%; height: 100%; object-fit: cover } .night::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / 0) 66%, #000) } .night + .wrap { position: relative; z-index: 1; margin-top: -32px }
+footer { position: relative; z-index: 0; background: var(--ink); color: var(--paper); margin-top: var(--part); padding-bottom: 48px; overflow: clip }
+.night { position: relative; width: 100%; max-height: 840px; aspect-ratio: 2 } .night picture { display: contents } .night img { width: 100%; height: 100%; object-fit: cover } .night i { display: none } .night::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / 0) 66%, #000) } .night + .wrap { position: relative; z-index: 1; margin-top: -32px }
 .foot { row-gap: 48px; padding-bottom: 48px } .foot > div { grid-column: 1 / span 6 } .foot ul { grid-column: span 3 } .foot .actions { margin-top: 32px }
 .privacy { font-size: 17px } .privacy summary { width: fit-content; cursor: pointer; padding-block: 8px } .privacy p { color: var(--mist); max-width: 41.8em; margin-top: 12px } .privacy a, .privacy summary:hover { text-decoration: underline; text-underline-offset: 4px }
 .foot li { line-height: 1.3 } .foot li + li { margin-top: 16px } .foot li:first-child { text-box: trim-start cap alphabetic } .foot a:not(.l-btn) { text-decoration: none; font-size: 17px } .foot a:not(.l-btn):hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px }
@@ -117,8 +138,9 @@ footer { position: relative; z-index: 0; background: var(--ink); color: var(--pa
 }
 @media (max-width: 1000px) {
   /* The picture is above the text here, and --pic is the height of what can be seen of it. */
-  .hero { --h: 1000px; --pic: 54vw; height: auto; background: linear-gradient(#f4f7fd, #fff var(--pic)) } .hero > .wrap { height: auto } .lead { margin-top: calc(var(--pic) * .84 - 64px) }
-  .hero picture img { height: var(--pic); object-fit: cover; object-position: top } .hero canvas, .hero::before { height: var(--pic) } .hero::before { background: linear-gradient(rgb(255 255 255 / 0) 66%, #fff 98%) }
+  .opening { --h: 1000px; --pic: 54vw; --soft: 66% } .eye { height: var(--pic); background: linear-gradient(#f4f7fd, #fff) } .hero { height: auto } .hero > .wrap { height: auto } .lead { margin-top: calc(var(--pic) * .84 - 64px) }
+  .eye picture img { height: var(--pic); object-fit: cover; object-position: top } .hero::before { background: linear-gradient(rgb(255 255 255 / 0) calc(var(--pic) * .66), #fff calc(var(--pic) * .98)) }
+  .mark .stage { grid-template-columns: 1fr; align-content: center; row-gap: 32px } .sign { --size: min(100vw - 2 * var(--side), 100svh - 360px); grid-column: auto } .mark .about { grid-column: auto }
   .head > h2, .head > :not(h2), .uses .head > p, .lead h1, .lead > div, .ask > h2, .answers, .foot > div { grid-column: 1 / -1 } .lead p:first-child { font-size: 18px } .lead .chain, .state { grid-area: auto / 1 / auto / -1 } .ask { row-gap: 40px } .head { margin-bottom: 48px } .foot ul { grid-column: span 6 }
   .cases { grid-template-columns: 1fr 1fr }
   .strip { grid-template-columns: repeat(7, 260px); grid-template-rows: auto auto; column-gap: 16px; overflow-x: auto; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); scroll-snap-type: x proximity; scroll-padding-left: var(--side) } .strip li { scroll-snap-align: start } .strip li:first-child, .strip li:first-child a { grid-row: span 2 } .strip li:first-child .cover { grid-row: auto; aspect-ratio: 4 / 3 }
@@ -127,10 +149,45 @@ footer { position: relative; z-index: 0; background: var(--ink); color: var(--pa
   :root { --side: 20px; --gap: 16px } .wide { display: none } .skip { left: 20px }
   .stream .count { margin: 48px 0 }
   .costs .plane { --lift: 0px; --up: 0; --deep: 0; width: 100%; margin: -44px 0 -28px; padding: 0; translate: none; aspect-ratio: 780 / 2000 } .costs .plane::before { background: linear-gradient(#bcf147, rgb(188 241 71 / 0) 7%, rgb(188 241 71 / 0) 94%, #bcf147) } .costs .fine { padding-top: 0 }
+  .grow { --tower: image-set(url("picture/tower-phone.avif") type("image/avif"), url("picture/tower-phone.webp") type("image/webp")); --white: image-set(url("picture/tower-white-phone.avif") type("image/avif"), url("picture/tower-white-phone.webp") type("image/webp")); --shade: image-set(url("picture/tower-shade-phone.avif") type("image/avif"), url("picture/tower-shade-phone.webp") type("image/webp")); --x: 6.17%; --y: 16.08%; --dx: 3.49%; --dy: 14.456%; --rise: 76.53%; aspect-ratio: 1170 / 3000 }
+  .grow b { left: calc(var(--x) - .172% + var(--dx) * var(--i)); top: calc(var(--y) - 11.806% + var(--dy) * var(--i)); width: 12.22%; aspect-ratio: 143 / 452; clip-path: polygon(0 0, 100% 0, 100% 98.51%, 98.45% 98.51%, 7.71% 99.97%, 1.41% 78.66%, 0 78.66%) }
+  .grow b:first-of-type { --rise: 62.94%; left: calc(var(--x) - .187%); top: calc(var(--y) - 6.28%); width: 12.22%; aspect-ratio: 143 / 286; clip-path: polygon(0 0, 100% 0, 100% 97.54%, 98.57% 97.54%, 7.91% 99.95%, 1.53% 66.17%, 0 66.17%) }
+  .grow i { left: calc(var(--x) - 26.582% + var(--dx) * var(--i)); top: calc(var(--y) - 2.107% + var(--dy) * var(--i)); width: 43.16%; aspect-ratio: 505 / 798; clip-path: polygon(0 7%, 60.4% 6%, 61.59% 7.92%, 89.07% 19.16%, 90.3% 21%, 100% 21%, 100% 100%, 0 100%) } .grow i::before { --back: 50.69% -73.08%; translate: calc(50.69% * var(--down)) calc(-73.08% * var(--down)) }
   .towers li { left: 43%; top: calc(17.09% + 14.46% * var(--i)); margin: 0; translate: 0 -62%; width: auto; right: 16px; padding: 0 } .towers b { font-size: 30px } .towers span { font-size: 16px; max-width: 13.5em }
   .uses .head { margin-bottom: 24px } .cases { grid-template-columns: 1fr; gap: 24px } .cases picture { margin-inline: -20px } .cases picture::after { background: linear-gradient(#fff, rgb(255 255 255 / 0) 16%, rgb(255 255 255 / 0) 86%, #fff) }
   .build .pic { aspect-ratio: 4 / 3 }
   .chain-data .wrap > div { display: block } .chain-data h2 { margin-top: 40px } .chain-data .wrap { row-gap: 32px } .chain-data dl div { grid-template-columns: 1fr; gap: 6px; padding-block: 16px } .chain-data code { font-size: 16px }
   .answers p { padding-right: 0 } .foot ul { grid-column: 1 / -1 } .foot ul + ul { margin-top: -32px } .foot ul + ul li:first-child { text-box: normal } /* one list on a phone */
 }
-@media (max-width: 559px) { .hero { --pic: 98vw } .hero picture img { width: 100% } .hero::before { background: linear-gradient(rgb(255 255 255 / 0) 76%, #fff 98%) } .night { aspect-ratio: 780 / 800 } .night + .wrap { margin-top: -24px } .build .l-code pre { padding: 64px 20px 24px; min-height: calc(8lh + 88px) } }
+@media (max-width: 559px) { .opening { --pic: 98vw } .eye picture img { width: 100% } .hero::before { background: linear-gradient(rgb(255 255 255 / 0) calc(var(--pic) * .76), #fff calc(var(--pic) * .98)) } .night { aspect-ratio: 780 / 800 } .night + .wrap { margin-top: -24px } .build .l-code pre { padding: 64px 20px 24px; min-height: calc(8lh + 88px) } }
+
+/* ---------- what moves when the page is scrolled ---------- */
+/* Only the position of the page moves these things, so they need no button to stop them. Who asked for less motion, and browsers that do not know timelines, see the last state of everything. */
+@supports (animation-timeline: scroll()) { @media screen and (prefers-reduced-motion: no-preference) {
+  .opening { timeline-scope: --mark } .mark { height: 235svh; padding: 0; view-timeline: --mark } .mark .stage { position: sticky; top: 0; height: 100svh }
+  /* The camera goes up (hero.js), and the picture stays in the window until the logo has been explained. */
+  .film .eye { position: sticky; inset: 0 auto auto; align-self: start; height: 100svh } .film .eye::after { content: ""; position: absolute; inset: auto 0 0; height: min(8svh, 64px); background: linear-gradient(rgb(255 255 255 / 0), #fff); pointer-events: none }
+  .film .sign svg { visibility: hidden }
+  /* The lower edge of the white sheet with the words */
+  .film .mark::before { content: ""; position: absolute; inset: 0 0 auto; height: 120px; background: linear-gradient(#fff, rgb(255 255 255 / 0)) }
+  /* Where the words are below the picture, they go over it on a white sheet. At the beginning the sheet has to be softer, so it is made in two parts. */
+  @media (max-width: 1000px) { .film .hero::before { background: linear-gradient(rgb(255 255 255 / 0) calc(var(--pic) * .66), #fff calc(var(--pic) * .98)) }
+    .film .hero::after { content: ""; position: absolute; z-index: 0; inset: calc(var(--pic) * .84 - 190px) 0 0; background: linear-gradient(rgb(255 255 255 / 0), #fff 110px); animation: come 1ms linear both; animation-timeline: scroll(); animation-range: 0svh 14svh }
+    .film .motion { animation: sink 1ms steps(1, end) both; animation-timeline: --mark; animation-range: entry 0% entry 40% } }
+  @media (min-width: 1001px) { .film .hero, .film .mark::before { animation: leave 1ms linear both; animation-timeline: scroll(); animation-range: 0svh 15svh } .film .hero a { animation: off 1ms linear both; animation-timeline: scroll(); animation-range: 0svh 15svh } .film .hero:focus-within { animation: none } }
+  /* Each tower comes out of the floor while its words come into the window, and its number counts with it. */
+  .costs { timeline-scope: --t1, --t2, --t3, --t4, --t5 }
+  :is(.towers li, .grow b, .grow i):nth-of-type(1) { --t: --t1; --gas: 83 } :is(.towers li, .grow b, .grow i):nth-of-type(2) { --t: --t2; --gas: 159 } :is(.towers li, .grow b, .grow i):nth-of-type(3) { --t: --t3; --gas: 85 } :is(.towers li, .grow b, .grow i):nth-of-type(4) { --t: --t4; --gas: 31 } :is(.towers li, .grow b, .grow i):nth-of-type(5) { --t: --t5; --gas: 21 }
+  .towers li:not(:last-child) { view-timeline: var(--t) } .grow b::before, .grow i::before, .towers li:not(:last-child) b::after { animation: rise 1ms linear both; animation-timeline: var(--t); animation-range: cover 3% cover calc(42% - var(--i) * 6.5%) } .grow i::before { animation-name: fall }
+  .towers li:not(:last-child) b { position: relative; color: transparent } .towers li:not(:last-child) b::after { content: counter(gas) ",000" / ""; counter-reset: gas calc(0 + var(--count)); animation-name: count; position: absolute; left: 0; top: 0; color: var(--ink) }
+  @media (max-width: 760px) { .grow b::before, .grow i::before, .towers li:not(:last-child) b::after { animation-range: cover 3% cover 38% } }
+  /* The letters of the last picture give light one after the other. In the picture all of them do. A black cover for each letter takes its light away, and the scrolling removes the covers. */
+  .night { view-timeline: --night } .night i { --k: 0; display: block; position: absolute; inset: 0; background: var(--lamp) 50% / cover; animation: leave 1ms linear both; animation-timeline: --night; animation-range: cover calc(var(--dusk, 29%) + var(--k) * 4.2%) cover calc(var(--dusk, 29%) + 3% + var(--k) * 4.2%) }
+  .night i:nth-of-type(2) { --k: 1 } .night i:nth-of-type(3) { --k: 2 } .night i:nth-of-type(4) { --k: 3 } .night i:nth-of-type(5) { --k: 4 } @media (min-height: 1500px) { .night { --dusk: 12% } }
+  .night i:nth-of-type(1) { --lamp: image-set(url("picture/lamp-1.avif") type("image/avif"), url("picture/lamp-1.webp") type("image/webp")) } .night i:nth-of-type(2) { --lamp: image-set(url("picture/lamp-2.avif") type("image/avif"), url("picture/lamp-2.webp") type("image/webp")) } .night i:nth-of-type(3) { --lamp: image-set(url("picture/lamp-3.avif") type("image/avif"), url("picture/lamp-3.webp") type("image/webp")) } .night i:nth-of-type(4) { --lamp: image-set(url("picture/lamp-4.avif") type("image/avif"), url("picture/lamp-4.webp") type("image/webp")) } .night i:nth-of-type(5) { --lamp: image-set(url("picture/lamp-5.avif") type("image/avif"), url("picture/lamp-5.webp") type("image/webp")) }
+  @media (max-width: 559px) { .night i:nth-of-type(1) { --lamp: image-set(url("picture/lamp-phone-1.avif") type("image/avif"), url("picture/lamp-phone-1.webp") type("image/webp")) } .night i:nth-of-type(2) { --lamp: image-set(url("picture/lamp-phone-2.avif") type("image/avif"), url("picture/lamp-phone-2.webp") type("image/webp")) } .night i:nth-of-type(3) { --lamp: image-set(url("picture/lamp-phone-3.avif") type("image/avif"), url("picture/lamp-phone-3.webp") type("image/webp")) } .night i:nth-of-type(4) { --lamp: image-set(url("picture/lamp-phone-4.avif") type("image/avif"), url("picture/lamp-phone-4.webp") type("image/webp")) } .night i:nth-of-type(5) { --lamp: image-set(url("picture/lamp-phone-5.avif") type("image/avif"), url("picture/lamp-phone-5.webp") type("image/webp")) } }
+  .sign p { animation: print 1ms steps(14) both; animation-timeline: --mark } .sign .all { animation-range: contain 2% contain 20% } .sign .one { animation-range: contain 28% contain 46% } .sign .pay { animation-range: contain 54% contain 64% }
+} }
+@property --count { syntax: "<integer>"; inherits: false; initial-value: 0 }
+@keyframes rise { from { translate: 0 var(--rise) } } @keyframes fall { from { translate: var(--back, -65.22% -61.1%) } } @keyframes count { from { --count: 1 } to { --count: var(--gas) } }
+@keyframes leave { to { opacity: 0 } } @keyframes come { from { opacity: 0 } } @keyframes sink { to { top: calc(100svh - 56px) } } @keyframes off { to { pointer-events: none } } @keyframes print { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }

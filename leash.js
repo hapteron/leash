@@ -335,19 +335,17 @@
       this.place.insertAdjacentHTML('beforeend', '<input class="drag" type="range" min="1" max="' + MOST + '" aria-label="Amount of the payment in dollars">'); this.range = this.place.lastChild
       this.select.innerHTML = ['research', 'purchasing', 'support'].map((t) => '<optgroup label="' + this.nodes[t].name + '">' + Object.entries(this.nodes).filter(([, n]) => n.up === t).map(([id, n]) => '<option value="' + id + '">' + n.name + '</option>').join('') + '</optgroup>').join('')
       this.select.value = this.who
-      this.select.addEventListener('change', () => { this.who = this.select.value; this.amount = this.nodes[this.who].ask; this.fresh() })
+      this.select.addEventListener('change', () => { const who = this.select.value; this.take(); this.who = this.select.value = who; this.amount = this.nodes[who].ask; this.fresh() })
       this.range.addEventListener('input', () => { this.amount = Number(this.range.value); this.fresh() })
-      for (const e of ['pointerdown', 'keydown']) this.addEventListener(e, () => { this.hurry = this.telling }) // the reader does not have to wait for the story
+      for (const a of document.querySelectorAll('a[href="#try"]')) a.addEventListener('click', () => this.take())
       this.addEventListener('click', async (e) => {
-        const b = e.target.closest('button'); if (!b) return
-        while (this.telling) await sleep(20)
-        if (this.busy) return
+        this.take(); const b = e.target.closest('button'); if (!b || this.busy) return
         const { act, by, of } = b.dataset
         if (act) return this.run(act)
         if (of === 'amount') this.amount += Number(by); else this.nodes[this.path()[1]].limit += Number(by)
         this.fresh()
       })
-      const seen = new IntersectionObserver(([e]) => { if (!e.isIntersecting) return; seen.disconnect(); if (!calm.matches && !this.busy && !this.touched) this.run('story') }, { threshold: 0.6 }); seen.observe(this.place)
+      if (!calm.matches) { this.told = true; let soon = 0; const follow = () => { soon ||= requestAnimationFrame(() => { soon = 0; if (this.told) this.seek(this.where()); else removeEventListener('scroll', follow) }) }; addEventListener('scroll', follow, { passive: true }); addEventListener('resize', follow); follow() }
       const near = new IntersectionObserver(([e]) => { if (!e.isIntersecting || navigator.connection?.saveData) return; near.disconnect(); const go = () => { this.near = true; this.draw() }; document.readyState === 'complete' ? go() : addEventListener('load', go) }, { rootMargin: '1200px' }); near.observe(this.place)
     }
     /** Loads the pictures with real light when the demo is close to the window. Until they are there, and if they do not come, it is drawn with plain boxes. */
@@ -357,7 +355,7 @@
       await load().catch(() => {})
     }
     reset() { this.nodes = day(); this.who = 'buyer2'; this.amount = 6; this.pos = this.push = this.passed = this.got = 0; this.gone = false; this.hit = null; this.said = null; this.built = null; this.rise = [1, 1, 1] }
-    fresh() { this.said = null; this.got = 0; this.touched = true; this.draw() }
+    fresh() { this.said = null; this.got = 0; this.draw() }
     async run(act) { this.busy = true; this.toggleAttribute('busy', true); this.draw(); try { await this[act]() } finally { this.busy = false; this.removeAttribute('busy'); this.draw() } }
     path() { const p = []; for (let id = this.who; id; id = this.nodes[id].up) p.push(id); return p }
     left(id) { const n = this.nodes[id]; return n.stopped ? 0 : Math.max(0, n.limit - n.cells.length) }
@@ -369,7 +367,7 @@
       const id = this.path()[r], n = this.nodes[id], left = this.left(id), has = n.name + (id === 'all' ? ' together have ' : ' has ')
       return n.stopped ? n.name + ' was stopped, so its gate is closed.' : left ? has + 'only $' + left + ' left today. $' + a + ' is $' + (a - left) + ' too much.' : has + 'nothing left today.'
     }
-    tell(check, shop) { this.said = [check, shop]; if (!this.telling) this.querySelector('.heard').textContent = check + ' ' + shop }
+    tell(check, shop) { this.said = [check, shop]; this.querySelector('.heard').textContent = check + ' ' + shop }
     go(to, speed = 15) { const from = this.pos; return this.move((Math.abs(to - from) / speed) * 1000, (t) => { this.pos = from + (to - from) * t }) }
     now(i) { this.steps.forEach((e, k) => { if (k === i) e.setAttribute('aria-current', 'step'); else e.removeAttribute('aria-current') }) }
     async pay() {
@@ -384,33 +382,47 @@
         }
         await this.go(-at[i] + 3.2); this.passed = i + 1; this.draw(); await this.wait(140)
       }
-      await this.go(-shop - 1.2); this.now(this.telling ? 3 : -1); this.got = a; this.gone = true
+      await this.go(-shop - 1.2); this.got = a; this.gone = true
       this.tell('$' + a + ' was within every limit.', 'It got $' + a + ', and all three gates are lower now.')
       for (let k = 0; k < a; k++) { for (const id of path) this.nodes[id].cells.push(this.nodes[this.who].color); this.draw(); await this.wait(80) }
       await this.wait(700); this.passed = this.pos = 0; this.gone = false
     }
-    /** One payment of 4 dollars from the beginning, once, when the picture is seen for the first time. */
-    async story() {
-      this.telling = true
-      try {
-        for (const id of this.path()) this.nodes[id].cells.splice(-4)
-        this.amount = 4; this.built = 0; this.now(0)
-        await this.move(200, (t) => { this.rise = [1 - t, 1 - t, 1 - t] })
-        for (let i = 0; i < 3; i++) { await this.move(380, (t) => { this.rise[i] = 1 - (1 - t) ** 2 }); await this.wait(120) }
-        await this.wait(300); this.now(1)
-        for (let k = 1; k <= 4; k++) { this.built = k; this.draw(); await this.wait(150) }
-        this.built = null; await this.wait(500); this.now(2)
-        await this.pay(); await this.wait(900)
-      } finally { this.telling = this.hurry = false; this.now(-1); this.built = null; this.rise = [1, 1, 1]; this.amount = 6; this.said = null; this.got = 0 }
+    /** How far the page has been scrolled: 0 is the beginning of the story, 1 its end, and the gates come from -0.2 on. Where the demo stands still in the window (position: sticky), the story lasts until it goes on.
+        Everywhere else it ends when all of the demo can be seen, or its end on a small screen. */
+    where() {
+      const h = innerHeight, me = this.getBoundingClientRect(), style = getComputedStyle(this); let gone, way, before
+      if (style.position === 'sticky') { const box = this.parentElement.getBoundingClientRect(), pad = parseFloat(getComputedStyle(this.parentElement).paddingTop); gone = (parseFloat(style.top) || 0) - box.top - pad; way = box.height - pad - me.height; before = 0.7 * h }
+      else { const text = this.clientWidth < 1000 ? this.querySelector('.about').getBoundingClientRect().bottom - me.top : 0, end = Math.min(h - me.height, 0.08 * h); way = Math.max(0.6 * h, 0.3 * h - text - end); gone = end + way - me.top; before = 0.4 * h }
+      return gone < 0 ? Math.max(-0.2, (0.2 * gone) / before) : gone / Math.max(1, way)
     }
-    async stop() { const n = this.nodes[this.path()[1]]; n.stopped = true; this.got = 0; this.touched = true; this.tell(n.name + ' was stopped, so its gate is closed.', 'The money is still in the vault.') }
+    /** The scrolling makes two payments, until somebody uses the demo: the gates come out of the floor, 4 dollars fit through all of them, and 6 dollars are too much for the second one. */
+    seek(t) {
+      if (!this.plan) return
+      if (t >= 1) { if (this.busy) { this.reset(); this.busy = false; this.toggleAttribute('busy', false); this.now(-1); this.draw() } return }
+      const part = (a, b) => Math.min(1, Math.max(0, (t - a) / (b - a))), soft = (x) => x * x * (3 - 2 * x), { at, shop } = this.plan, second = t >= 0.7, paid = Math.ceil(4 * part(0.58, 0.64)), stop = -at[1] - 1.65
+      const rise = [0, 1, 2].map((i) => soft(part(-0.2 + i * 0.05, -0.1 + i * 0.05))), built = second ? Math.ceil(6 * part(0.7, 0.76)) : Math.ceil(4 * part(0.05, 0.14)), pos = second ? stop * (soft(part(0.78, 0.9)) - soft(part(0.95, 1))) : (-shop - 1.2) * soft(part(0.18, 0.57))
+      const step = second ? (t < 0.77 ? 1 : 2) : t < 0.05 ? 0 : t < 0.17 ? 1 : t < 0.57 ? 2 : 3, hit = second && t >= 0.9 && t < 0.95 ? 1 : null, now = [rise, built, pos.toFixed(2), paid, step, hit].join(); if (now === this.last) return; this.last = now
+      this.reset(); this.busy = true; this.toggleAttribute('busy', true)
+      for (const id of this.path()) { const { cells } = this.nodes[id]; cells.splice(-4); for (let i = 0; i < paid; i++) cells.push('orange') }
+      Object.assign(this, { rise, built, pos, hit, amount: second ? 6 : 4, passed: at.filter((y) => pos >= -y + 3.2).length, gone: !second && t >= 0.57, got: !second && t >= 0.57 ? 4 : 0 })
+      this.said = hit ? ['Refused. ' + this.why(), 'It gets nothing, and no limit has changed.'] : this.got ? ['$4 was within every limit.', 'It got $4, and all three gates are lower now.'] : pos ? ['The contract looks at one limit after the other.', 'Not paid yet.'] : [this.texts[2], this.texts[3]]
+      this.now(step); this.draw()
+    }
+    /** Somebody uses the demo, so the scrolling has no influence on it any more, and it does not have to stand still. What was seen last stays: the payment, and the limits. */
+    take() {
+      if (!this.told) return
+      const { nodes, amount, busy } = this, { top } = this.getBoundingClientRect(); this.told = false
+      if (busy) { this.reset(); if (amount === 4) Object.assign(this, { nodes, amount }); this.busy = false; this.toggleAttribute('busy', false); this.now(-1); this.draw() }
+      this.parentElement.classList.add('used'); const way = this.getBoundingClientRect().top - top; if (Math.abs(way) > 1) scrollBy({ top: way, behavior: 'instant' })
+    }
+    async stop() { const n = this.nodes[this.path()[1]]; n.stopped = true; this.got = 0; this.tell(n.name + ' was stopped, so its gate is closed.', 'The money is still in the vault.') }
     async next() { for (let on = true; on;) { on = false; for (const n of Object.values(this.nodes)) if (n.cells.length) { n.cells.pop(); on = true } this.draw(); await this.wait(45) } this.got = 0; this.tell('It is a new day, and every gate is open to the top.', 'What was stopped stays stopped.') }
     async again() { this.reset(); this.select.value = this.who }
     draw() {
       const W = this.clientWidth; if (!W) return
       const wide = W >= 1000, at = wide ? [-6.2, -13.8, -21.4] : [-5.4, -11.6, -17.8], shop = at[2] - (wide ? 9.8 : 8.2), right = wide ? 13.6 : 9.4, front = wide ? 7.4 : 7, back = shop - 2.6
       // On a wide screen the picture stands next to the text, and together with the steps it fits into the window. On a phone it is as wide as the screen.
-      const u = wide ? Math.min(17.4, W / 78, Math.max(12, (innerHeight - 300) / 39.6)) : W / (right - back + front + 5), H = Math.round(wide ? 39.6 * u + 76 : 36.6 * u + 58), ox = (front + (wide ? 6 : 4.8)) * u, oy = H - ((right + front) / 2 + 2.2 + (wide ? 1.5 : 1)) * u
+      const still = getComputedStyle(this).position === 'sticky', u = wide ? Math.min(17.4, W / 78, Math.max(still ? 8.5 : 12, (innerHeight - (still ? 364 : 300)) / 39.6)) : W / (right - back + front + 5), H = Math.round(wide ? 39.6 * u + 76 : 36.6 * u + 58), ox = (front + (wide ? 6 : 4.8)) * u, oy = H - ((right + front) / 2 + 2.2 + (wide ? 1.5 : 1)) * u
       this.plan = { at, shop }
       for (const n of Object.values(this.nodes)) if (n.up) n.limit = Math.max(n.cells.length, 1, Math.min(20, n.limit))
       const a = (this.amount = Math.max(1, Math.min(MOST, this.amount))), built = this.built ?? a, path = this.path(), limits = path.map((id) => this.nodes[id]), color = limits[0].color, y = -this.pos - this.push
@@ -436,7 +448,7 @@
       const tags = [], busy = this.busy, tag = (...t) => tags.push(t)
       limits.forEach((n, i) => {
         const free = this.left(path[i]), low = busy ? this.hit === i : !this.got && a > free
-        if (this.rise[i] > 0.6) tag(s.at(1.5, at[i] + 0.65)[0], s.at(-1.35, at[i], n.limit * COIN + 1.3)[1], '<b>' + n.name + '</b><span>' + (low ? '<i>' + sign.no + (n.stopped ? 'stopped' : '$' + (a - free) + ' too much') + '</i>' : busy && this.passed > i ? '<i class="ok">' + sign.yes + 'fits</i>' : n.stopped ? 'stopped' : '$' + free + ' left') + '</span>', wide ? '' : 'near')
+        if (this.rise[i] > 0.6) tag(s.at(1.5, at[i] + 0.65)[0], s.at(-1.35, at[i], n.limit * COIN + 1.3)[1], '<b>' + n.name + '</b><span>' + (low ? '<i>' + sign.no + (n.stopped ? 'stopped' : '$' + (a - free) + ' too much') + '</i>' : busy && this.passed > i ? '<i class="ok">' + sign.yes + 'fits</i>' : n.stopped ? 'stopped' : '$' + free + ' left') + '</span>', wide && u > 11 ? '' : 'near')
       })
       const [mx, my] = s.at(0, y, built * COIN), step = COIN * u // the highest corner of the coins
       if (!this.gone && built && !this.pos) tag(busy ? mx : mx - (W < 480 ? 23 : 28), busy ? my : my - 7, '<b class="l-rail">$' + built + '</b>', (busy ? 'sum' : 'sum side') + (W < 360 || (W < 480 && built > 9) ? ' small' : ''))
@@ -452,7 +464,8 @@
       $(three, 'p').textContent = this.said?.[0] ?? this.why(); $(three, '[data-act]').textContent = 'Pay $' + a
       $(four, 'p').textContent = this.said?.[1] ?? this.texts[3]
       $(four, '[data-act=again]').hidden = !Object.values(this.nodes).some((n) => n.stopped)
-      this.dataset.agent = color; this.select.disabled = !!busy
+      this.dataset.agent = color; this.select.disabled = !!busy && !this.told
+      const fit = still && W + ' ' + innerHeight + document.fonts?.status; if (fit && fit !== this.fit) { this.fit = fit; this.style.setProperty('--top', Math.max(0, (innerHeight - this.offsetHeight) / 2) + 'px') }
     }
   })
 
@@ -530,7 +543,8 @@
         requestAnimationFrame(next)
       }
       show(1)
-      const seen = new IntersectionObserver(([e]) => { if (e.isIntersecting) { seen.disconnect(); this.play() } }, { threshold: 0.35 }); seen.observe(canvas)
+      // The scrolling draws it. It is finished when all of the number can be seen.
+      if (!calm.matches) { let soon = 0, last = 1; const follow = () => { soon ||= requestAnimationFrame(() => { soon = 0; const h = innerHeight, top = canvas.getBoundingClientRect().top, end = (this.count ?? canvas).getBoundingClientRect().bottom - 0.74 * h, x = Math.min(1, Math.max(0, (0.82 * h - top) / (0.82 * h - top + end))); if (x !== last) { run++; show((last = x)) } }) }; addEventListener('scroll', follow, { passive: true }); addEventListener('resize', follow); follow() }
       for (const b of buttons) b.addEventListener('click', () => this.play())
     }
   })
