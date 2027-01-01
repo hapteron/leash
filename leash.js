@@ -149,6 +149,11 @@
     pink: ['#ff9ccb', '#f27fb7', '#d0609a', '#cc5f98', '#ffd6ea'], blue: ['#5b7bff', '#4361f0', '#2d48c9', '#2c46c2', '#b3c2ff'],
   }
   const WORDS = '500 20px "Leash Text"'
+  /* Pictures of the things in the payment demo, drawn with real light (src/world), all in the file parts: the place in the file, its size, and where the point 0, 0, 0 of the
+     thing is. 40 pixels are one unit. HIGH: how high one of them is. STAGE: which part of the scene the picture of the stage shows. */
+  const PARTS = { post: [0, 0, 100, 579, 54, 529], lintel: [772, 0, 282, 194, 53, 53], 'agent-lime': [100, 0, 224, 247, 78, 135], 'agent-orange': [324, 0, 224, 247, 78, 135], 'agent-pink': [548, 0, 224, 247, 78, 135], 'coin-lime': [0, 579, 244, 144, 122, 23], 'coin-orange': [244, 579, 244, 144, 122, 23], 'coin-pink': [488, 579, 244, 144, 122, 23], 'spent-ash': [732, 579, 172, 109, 30, 24], 'spent-lime': [904, 579, 172, 110, 30, 24], 'spent-orange': [0, 723, 172, 110, 30, 24], 'spent-pink': [172, 723, 172, 110, 30, 24] }
+  const HIGH = { post: 13.2, lintel: 1.3, coin: COIN, spent: COIN }, STAGE = { wide: [-13.5, -23.6, 51, 14], phone: [-13, -21, 41, 11.6] }
+  const picture = (name) => new Promise((done, fail) => { const p = document.createElement('picture'), i = new Image(); p.innerHTML = '<source type="image/avif" srcset="' + HOME + 'picture/' + name + '.avif">'; i.onload = () => done(i); i.onerror = fail; p.append(i); i.src = HOME + 'picture/' + name + '.webp' })
   class Scene {
     constructor(canvas) { this.canvas = canvas; this.g = canvas.getContext('2d'); this.soft = document.createElement('canvas'); this.s = this.soft.getContext('2d') }
     /** w and h in CSS pixels, u: pixels of one unit, ox and oy: where the point 0, 0, 0 is. */
@@ -157,7 +162,7 @@
       if (c.width !== W || c.height !== H) { c.width = W; c.height = H; c.style.width = w + 'px'; c.style.height = h + 'px' }
       Object.assign(this, { w, h, u, ox, oy, r }); return this
     }
-    clear() { const g = this.g; g.setTransform(this.r, 0, 0, this.r, 0, 0); g.clearRect(0, 0, this.w, this.h); g.lineJoin = 'round'; g.lineWidth = 1 }
+    clear() { const g = this.g; g.setTransform(this.r, 0, 0, this.r, 0, 0); g.clearRect(0, 0, this.w, this.h); g.lineJoin = 'round'; g.lineWidth = 1; g.imageSmoothingQuality = 'high' }
     at(x, y, z = 0) { return [this.ox + (x - y) * this.u, this.oy + ((x + y) / 2 - z) * this.u] }
     path(points, g = this.g) { g.beginPath(); for (let i = 0; i < points.length; i++) { const [a, b] = this.at(...points[i]); i ? g.lineTo(a, b) : g.moveTo(a, b) } }
     fill(points, color, line = color) { this.path(points); this.g.closePath(); this.g.fillStyle = color; this.g.fill(); if (line) { this.g.strokeStyle = line; this.g.stroke() } }
@@ -173,6 +178,7 @@
     box(b) {
       const { x, y, z = 0, w, d, h, c = 'white', n = 1, a = 1, seams, mark } = b, [top, left, right, seam, edge] = PAINT[c], X = x + w, Y = y + d, Z = z + h
       if (h <= 0) return
+      if (this.parts && b.part) return this.look(b)
       this.g.globalAlpha = a
       this.fill([[x, Y, z], [X, Y, z], [X, Y, Z], [x, Y, Z]], left)
       this.fill([[X, Y, z], [X, y, z], [X, y, Z], [X, Y, Z]], right)
@@ -185,6 +191,15 @@
       }
       this.line([[x, y, Z], [x, Y, Z], [X, Y, Z], [X, y, Z]], edge)
       mark?.(this, b); this.g.globalAlpha = 1
+    }
+    /** A box that has a picture. Stacks are drawn from below. What is under the floor is cut off, because gates grow out of it. */
+    look({ part, ...b }) {
+      if (part === 'none') return
+      const { x, y, z = 0, w, d, h } = b, g = this.g, k = this.u / 40, [sx, sy, sw, sh, ax, ay] = PARTS[part], one = HIGH[part.split('-')[0]], n = one ? Math.ceil(h / one - 0.01) : 1
+      g.save()
+      if (one && h < one * n - 0.01) { const [a, i] = this.at(x, y + d, z), [c, j] = this.at(x + w, y + d, z), [e, l] = this.at(x + w, y, z); g.beginPath(); for (const q of [[a - 4, -9999], [a - 4, i - 2], [c, j], [e + 4, l - 2], [e + 4, -9999]]) g.lineTo(...q); g.clip() }
+      for (let i = n - 1; i >= 0; i--) { const [p, q] = this.at(x, y, one ? z + h - one * (i + 1) : z); g.drawImage(this.parts, sx, sy, sw, sh, p - ax * k, q - ay * k, sw * k, sh * k) }
+      g.restore(); b.mark?.(this, b)
     }
     /** Shadows on the floor at the height z. They are drawn very small and enlarged, which makes them soft and cheap. Coloured things colour the floor. */
     shadows(boxes, z = 0, strong = 1) {
@@ -208,15 +223,15 @@
   }
   /** Things that appear in several pictures. Each one is a list of boxes. */
   const thing = {
-    coins: (x, y, z, n, c, { w = 3, unit = COIN, ...more } = {}) => ({ x, y, z, w, d: w, h: n * unit, n, c, ...more, mark: (s, b) => { const t = b.z + b.h, i = w * 0.18; s.line([[x + i, y + i, t], [x + w - i, y + i, t], [x + w - i, y + w - i, t], [x + i, y + w - i, t], [x + i, y + i, t]], PAINT[c][3]); more.mark?.(s, b) } }),
+    coins: (x, y, z, n, c, { w = 3, unit = COIN, ...more } = {}) => ({ x, y, z, w, d: w, h: n * unit, n, c, part: 'coin-' + c, ...more, mark: (s, b) => { const t = b.z + b.h, i = w * 0.18; if (!s.parts) s.line([[x + i, y + i, t], [x + w - i, y + i, t], [x + w - i, y + w - i, t], [x + i, y + w - i, t], [x + i, y + i, t]], PAINT[c][3]); more.mark?.(s, b) } }),
     /** A limit: what was spent hangs from the top, so the opening is what is left. spent: [[colour, number], …], w: how wide a payment is, unit: how high a dollar is. */
     gate({ x = 0, y, w = 3, unit = COIN, limit, spent = [], stopped, text, rise = 1, side = 1.1, deep = 1.3 }) {
       const H = limit * unit, z0 = (rise - 1) * (H + 2.4), out = [], total = spent.reduce((n, s) => n + s[1], 0), left = limit - total, X = x - 0.25, W = w + 0.5, sink = (b) => { const z = b.z + z0, top = z + b.h; return top <= 0 ? null : { ...b, z: Math.max(0, z), h: top - Math.max(0, z) } }
-      out.push({ x: X - side, y, z: 0, w: side, d: deep, h: H, c: 'ink' }, { x: X + W, y, z: 0, w: side, d: deep, h: H, c: 'ink' })
-      out.push({ x: X - side, y, z: H, w: W + 2 * side, d: deep, h: 1.3, c: 'ink', mark: text && ((s, b) => s.text('left', X + W / 2, y + deep, b.z + 0.28, text, 1)) })
+      out.push({ x: X - side, y, z: 0, w: side, d: deep, h: H, c: 'ink', part: 'post' }, { x: X + W, y, z: 0, w: side, d: deep, h: H, c: 'ink', part: 'post' })
+      out.push({ x: X - side, y, z: H, w: W + 2 * side, d: deep, h: 1.3, c: 'ink', part: 'lintel', mark: text && ((s, b) => s.text('left', X + W / 2, y + deep, b.z + 0.28, text, 1)) })
       let z = H
-      for (const [c, n] of spent) { z -= n * unit; out.push({ x: X, y: y + 0.3, z, w: W, d: deep - 0.6, h: n * unit, n, c }) }
-      if (stopped && left) out.push({ x: X, y: y + 0.3, z: 0, w: W, d: deep - 0.6, h: left * unit, n: left, c: 'ash' })
+      for (const [c, n] of spent) { z -= n * unit; out.push({ x: X, y: y + 0.3, z, w: W, d: deep - 0.6, h: n * unit, n, c, part: 'spent-' + c }) }
+      if (stopped && left) out.push({ x: X, y: y + 0.3, z: 0, w: W, d: deep - 0.6, h: left * unit, n: left, c: 'ash', part: 'spent-ash' })
       return out.map(sink).filter(Boolean)
     },
     /** How high a payment is in a gate, before it is made. The part that does not fit is checkered. */
@@ -234,8 +249,8 @@
     ],
     /** An agent is a program: a screen in its colour. off: it does not run. */
     agent: (x, y, c, off) => [
-      { x: x - 0.3, y, z: 0, w: 3.6, d: 1.9, h: 0.5, c: 'ink' },
-      { x: x - 0.3, y: y + 0.3, z: 0.5, w: 3.6, d: 0.7, h: 3, c: 'ink', mark: (s) => s.on('left', x - 0.3, y + 1, 3.5, (g) => { g.fillStyle = PAINT[off ? 'ink' : c][0]; g.fillRect(0.4, 0.4, 2.8, 2.2); if (off) return; g.fillStyle = '#000'; for (const [a, b] of [[0, 0], [0.4, 0.4], [0, 0.8]]) g.fillRect(0.8 + a, 0.8 + b, 0.4, 0.4); g.fillRect(1.7, 1.6, 1, 0.4) }) },
+      { x: x - 0.3, y, z: 0, w: 3.6, d: 1.9, h: 0.5, c: 'ink', part: 'agent-' + c },
+      { x: x - 0.3, y: y + 0.3, z: 0.5, w: 3.6, d: 0.7, h: 3, c: 'ink', part: 'none', mark: (s) => s.on('left', x - 0.3, y + 1, 3.5, (g) => { g.fillStyle = PAINT[off ? 'ink' : c][0]; g.fillRect(0.4, 0.4, 2.8, 2.2); if (off) return; g.fillStyle = '#000'; for (const [a, b] of [[0, 0], [0.4, 0.4], [0, 0.8]]) g.fillRect(0.8 + a, 0.8 + b, 0.4, 0.4); g.fillRect(1.7, 1.6, 1, 0.4) }) },
     ],
   }
 
@@ -333,6 +348,13 @@
         this.fresh()
       })
       const seen = new IntersectionObserver(([e]) => { if (!e.isIntersecting) return; seen.disconnect(); if (!calm.matches && !this.busy && !this.touched) this.run('story') }, { threshold: 0.6 }); seen.observe(this.place)
+      const near = new IntersectionObserver(([e]) => { if (!e.isIntersecting || navigator.connection?.saveData) return; near.disconnect(); const go = () => { this.near = true; this.draw() }; document.readyState === 'complete' ? go() : addEventListener('load', go) }, { rootMargin: '1200px' }); near.observe(this.place)
+    }
+    /** Loads the pictures with real light when the demo is close to the window. Until they are there, and if they do not come, it is drawn with plain boxes. */
+    async dress(form) {
+      if (!this.near || (this.art ??= {})[form]) return
+      this.art[form] = 'soon'; const load = async () => { const [stage, parts] = await Promise.all([picture(form === 'phone' ? 'stage-phone-1080' : devicePixelRatio > 1 ? 'stage-wide-2320' : 'stage-wide-1160'), (this.sheet ??= picture('parts'))]); this.art[form] = { stage, parts }; this.draw() }
+      await load().catch(() => {})
     }
     reset() { this.nodes = day(); this.who = 'buyer2'; this.amount = 6; this.pos = this.push = this.passed = this.got = 0; this.gone = false; this.hit = null; this.said = null; this.built = null; this.rise = [1, 1, 1] }
     fresh() { this.said = null; this.got = 0; this.touched = true; this.draw() }
@@ -388,18 +410,19 @@
       const W = this.clientWidth; if (!W) return
       const wide = W >= 1000, at = wide ? [-6.2, -13.8, -21.4] : [-5.4, -11.6, -17.8], shop = at[2] - (wide ? 9.8 : 8.2), right = wide ? 13.6 : 9.4, front = wide ? 7.4 : 7, back = shop - 2.6
       // On a wide screen the picture stands next to the text, and together with the steps it fits into the window. On a phone it is as wide as the screen.
-      const u = wide ? Math.min(17.4, W / 78, Math.max(12, (innerHeight - 335) / 39.6)) : W / (right - back + front + 5), H = Math.round(wide ? 39.6 * u + 76 : 36.6 * u + 58), ox = (front + (wide ? 6 : 4.8)) * u, oy = H - ((right + front) / 2 + 2.2 + (wide ? 1.1 : 0.3)) * u
+      const u = wide ? Math.min(17.4, W / 78, Math.max(12, (innerHeight - 300) / 39.6)) : W / (right - back + front + 5), H = Math.round(wide ? 39.6 * u + 76 : 36.6 * u + 58), ox = (front + (wide ? 6 : 4.8)) * u, oy = H - ((right + front) / 2 + 2.2 + (wide ? 1.5 : 1)) * u
       this.plan = { at, shop }
       for (const n of Object.values(this.nodes)) if (n.up) n.limit = Math.max(n.cells.length, 1, Math.min(20, n.limit))
       const a = (this.amount = Math.max(1, Math.min(MOST, this.amount))), built = this.built ?? a, path = this.path(), limits = path.map((id) => this.nodes[id]), color = limits[0].color, y = -this.pos - this.push
-      const s = this.scene.view(wide ? Math.round(ox + (right - back + 1.6) * u) : W, H, u, ox, oy); s.clear()
+      const s = this.scene.view(wide ? Math.round(ox + (right - back + 3.6) * u) : W, H, u, ox, oy), form = wide ? 'wide' : 'phone'; s.clear()
+      this.dress(form); const art = this.art?.[form]?.stage ? this.art[form] : null; s.parts = art?.parts
       this.place.style.width = s.w + 'px'; this.place.style.marginLeft = wide ? Math.round(W - s.w - Math.max(0, W - s.w - 440) * 0.18) + 'px' : ''
       // X Layer carries the contract, and the contract is the way with the gates
       const base = { x: -4.6, y: back, z: -2.2, w: right + 4.6, d: front - back, h: 1.3, c: 'ink' }, lane = [-2.5, shop - 1.2, 8, 8 - shop]
-      s.shadows([base], -2.2); s.box(base)
+      if (art) { const [a, b, c, d] = STAGE[form]; s.g.drawImage(art.stage, ox + a * u, oy + b * u, (c - a) * u, (d - b) * u) } else { s.shadows([base], -2.2); s.box(base) }
       this.logo(s, wide ? 7.5 : 6.4, wide ? 1.5 : 3.4, -0.9, wide ? 3.6 : 2)
-      s.box({ x: lane[0], y: lane[1], z: -0.9, w: lane[2], d: lane[3], h: 0.9, seams: true })
-      const boxes = [...thing.agent(0, 4.2, color), ...thing.shop(0, shop)]
+      if (!art) s.box({ x: lane[0], y: lane[1], z: -0.9, w: lane[2], d: lane[3], h: 0.9, seams: true })
+      const boxes = [...thing.agent(0, 4.2, color), ...(art ? [] : thing.shop(0, shop))]
       limits.forEach((n, i) => {
         const spent = []; for (const c of n.cells) spent.at(-1)?.[0] === c ? spent.at(-1)[1]++ : spent.push([c, 1])
         boxes.push(...thing.gate({ y: at[i], limit: n.limit, spent, stopped: n.stopped, text: '$' + n.limit, rise: this.rise[i] }))
@@ -407,7 +430,7 @@
       })
       if (!this.gone && built) boxes.push(thing.coins(0, y, 0, built, color))
       if (this.got) boxes.push(thing.coins(0, shop + 4.9, 0, this.got, color))
-      s.inside(...lane, 0, () => s.shadows(boxes)); s.boxes(boxes)
+      s.inside(...lane, 0, () => s.shadows(boxes, 0, art ? 1.3 : 1)); s.boxes(boxes)
 
       // Labels stand above the highest corner of a thing.
       const tags = [], busy = this.busy, tag = (...t) => tags.push(t)
@@ -416,7 +439,7 @@
         if (this.rise[i] > 0.6) tag(s.at(1.5, at[i] + 0.65)[0], s.at(-1.35, at[i], n.limit * COIN + 1.3)[1], '<b>' + n.name + '</b><span>' + (low ? '<i>' + sign.no + (n.stopped ? 'stopped' : '$' + (a - free) + ' too much') + '</i>' : busy && this.passed > i ? '<i class="ok">' + sign.yes + 'fits</i>' : n.stopped ? 'stopped' : '$' + free + ' left') + '</span>', wide ? '' : 'near')
       })
       const [mx, my] = s.at(0, y, built * COIN), step = COIN * u // the highest corner of the coins
-      if (!this.gone && built && !this.pos) tag(busy ? mx : mx - 28, busy ? my : my - 7, '<b class="l-rail">$' + built + '</b>', busy ? 'sum' : 'sum side')
+      if (!this.gone && built && !this.pos) tag(busy ? mx : mx - 28, busy ? my : my - 7, '<b class="l-rail">$' + built + '</b>', (busy ? 'sum' : 'sum side') + (W < 360 || (W < 480 && built > 9) ? ' small' : ''))
       tag(s.at(1.5, shop + 1.7)[0] + (W < 440 ? 10 : 0), s.at(-2.4, shop - 0.4, 6.1)[1], '<b>Shop</b><span>' + (this.got ? 'got $' + this.got : 'not paid yet') + '</span>')
       this.label(tags)
       const r = this.range; r.value = a; r.disabled = !!busy; r.setAttribute('aria-valuetext', '$' + a + '. ' + this.why())

@@ -1,198 +1,183 @@
-/* The field of keys on the first screen. The page shows a picture of its first moment, hero-wide or hero-phone, and this draws the same moment and goes on
-   from there, if the device can do it. About 6,000 keys are drawn at once; only the few that carry a payment are touched by the program. */
+/* The first screen shows a picture of the field, drawn with real light (src/world). This draws only what moves in front of it, on a clear canvas: the
+   payments, and the keys under the pointer. It begins with the payments that are in the picture, while the page changes to the same picture without them.
+   Colours and shadows of the floor come from the picture, so a moving key looks like the ones that rest. */
 (() => {
   const ROWS = ['##.##.##.#######.#######.#######.##...##', '##.##.##.#######.#######.#######.##...##', '##.##....##......##...##.##......##...##', '##.#####.#######.#######.#######.#######', '##.#####.#######.#######.#######.#######', '##.......##......##...##......##.##...##', '########.#######.##...##.#######.##...##', '########.#######.##...##.#######.##...##']
-  const AGENTS = [[0.539, 0.913, 0.042], [1, 0.147, 0.025], [0.105, 0.198, 1], [1, 0.332, 0.597]] // lime, orange, blue, pink in linear light
-  const VERTEX = String.raw`#version 300 es
-    layout(location=0) in vec3 at; layout(location=1) in vec3 n; layout(location=2) in vec3 cell; // cell: x, z, and 1 for a key of the logo
-    uniform mat4 eye; uniform vec4 fit, hand, ring[3]; uniform float time; uniform vec2 corner; uniform highp sampler2D state;
-    out vec3 p, normal; out vec2 key; flat out vec4 lit; flat out float solid, h;
+  const LIME = 0, ORANGE = 1, BLUE = 2, PINK = 3, AGENTS = [[0.539, 0.913, 0.042], [1, 0.147, 0.025], [0.105, 0.198, 1], [1, 0.332, 0.597]] // in linear light
+  const TALL = 2.4, LIFT = 0.8, LONG = 15 // the height of the letters, of a payment, and how many keys its trail has
+  const COMMON = String.raw`#version 300 es
+    precision highp float; precision highp sampler2D; uniform mat4 eye; uniform vec4 fit;
+    vec4 board(vec3 p) { return eye * vec4(p, 1.); }
+    vec4 screen(vec4 q) { return vec4(q.x * fit.x, q.y * fit.y + q.w * fit.z, q.zw); }`
+  // A key in front of the picture. Its upper side takes the picture of the place where it rests.
+  const KEY = [COMMON + String.raw`
+    layout(location=0) in vec3 at; layout(location=1) in vec3 n; layout(location=2) in vec4 cell; layout(location=3) in vec4 tint; // cell: x, z, height, heat
+    out vec3 rest, normal; out float low; flat out vec4 color;
     void main() {
-      vec2 c = cell.xy + .5; lit = texelFetch(state, ivec2(cell.xy - corner), 0); solid = cell.z;
-      float wave = sin(c.x * .16 + time * .55) * cos(c.y * .21 - time * .4) + .6 * sin(c.x * .07 - c.y * .13 + time * .35);
-      h = mix(wave * .34, 1.7 + wave * .1, solid) + lit.b * .8;
-      float d = distance(c, hand.xy); if (d < 7.) h += mix(.95, -.85, solid) * (.5 + .5 * cos(d / 7. * 3.14159)) * hand.z;
-      for (int i = 0; i < 3; i++) { float r = distance(c, ring[i].xy) - ring[i].z * 15.; if (r > -5. && r < 2.) h += cos(r * .9) * .55 * max(0., 1. - ring[i].z / 3.) * ring[i].w; }
-      key = at.xz; normal = n; p = vec3(c.x + at.x, h + at.y, c.y + at.z);
-      vec4 q = eye * vec4(p, 1.); gl_Position = vec4(q.x * fit.x, q.y * fit.y + q.w * fit.z, q.zw);
-    }`
-  const FRAGMENT = String.raw`#version 300 es
-    precision highp float; precision highp sampler2D;
-    in vec3 p, normal; in vec2 key; flat in vec4 lit; flat in float solid, h;
-    uniform sampler2D light, state; uniform vec4 area; uniform vec2 corner; uniform vec3 agent[4], from; out vec4 color;
-    vec3 tint(vec4 s) { return agent[int(s.r * 3. + .5)]; }
+      vec3 p = vec3(cell.x + .5 + at.x, max(0., cell.z + at.y), cell.y + .5 + at.z); if (at.y < -1.) p.y = 0.;
+      rest = board(vec3(p.x, max(-.06, at.y), p.z)).xyw; normal = n; low = p.y; color = vec4(tint.rgb, cell.w); gl_Position = screen(board(p));
+    }`, String.raw`#version 300 es
+    precision highp float; uniform sampler2D picture; uniform vec4 crop; in vec3 rest, normal; in float low; flat in vec4 color; out vec4 o;
     void main() {
-      vec3 n = normalize(normal), sun = normalize(vec3(-.7, .72, .2)); float y = p.y - h;
-      vec2 l = texture(light, (p.xz - area.xy) / area.zw).rg; float direct = max(0., dot(n, sun)), sky = .5 + .5 * n.y;
-      vec3 c;
-      if (solid > .5) {
-        // black keys: the sky shines on their edges, and a payment next to them colours their sides
-        vec3 look = normalize(from - p), r = reflect(-look, n);
-        float soft = smoothstep(.62, .97, dot(r, vec3(-.503, .704, -.503))), rim = smoothstep(.72, .98, n.y) * (1. - step(.995, n.y));
-        c = vec3(.0042) + vec3(.020, .0205, .0215) * soft + vec3(.040, .041, .045) * rim * (.3 + direct);
-        if (n.y < .5) c = vec3(.0016) + vec3(.0045) * smoothstep(-1.7, 0., y) + vec3(.02) * smoothstep(-.16, -.12, y);
-        if (n.y < .5) { ivec2 q = ivec2(floor(p.xz + n.xz * .6) - corner); vec4 s = texelFetch(state, clamp(q, ivec2(0), textureSize(state, 0) - 1), 0); c += tint(s) * s.g * .42 * exp(-max(0., p.y) * 1.7); }
-      } else {
-        vec3 base = mix(vec3(.80, .815, .842), tint(lit), lit.g);
-        vec3 day = vec3(1., .985, .955) * l.r * direct * .66 + vec3(.57, .583, .612) * (.62 + .5 * sky) * l.g;
-        c = base * day * mix(1., .74, smoothstep(-.01, -.1, y) * step(n.y, .95));
-        c *= mix(1., mix(.45, .9, smoothstep(-1., .05, y)), step(n.y, .5)); // sides of raised keys
-        c += tint(lit) * lit.g * .12;
+      vec3 floor_ = pow(texture(picture, (rest.xy / rest.z * vec2(.5, -.5) + .5) * crop.xy + crop.zw).rgb, vec3(2.2)), c; float heat = color.a, m = min(1., heat * 1.15), lum = dot(floor_, vec3(.33)), day = clamp(lum / .85, .3, 1.);
+      if (lum < .2) { floor_ = mix(vec3(.8), floor_, smoothstep(.05, .2, lum)); day = 1.; } c = floor_; // a letter hides the place where this key rests
+      if (normal.y > .5) c = mix(c, color.rgb * (.3 + .86 * c), m);
+      else { bool front = normal.z > .5; vec3 w = front ? vec3(.50, .54, .62) : vec3(.80, .83, .88); c = mix(w * day, color.rgb * (front ? .74 : .92) * (.4 + .6 * day), m) * mix(.72, 1., smoothstep(0., .5, low)); }
+      o = vec4(pow(c, vec3(1. / 2.2)), 1.);
+    }`]
+  // Light and shadow of a payment on the floor around it
+  const POOL = [COMMON + String.raw`
+    layout(location=2) in vec4 cell; layout(location=3) in vec4 tint; out vec2 p; flat out vec4 color; flat out float h;
+    void main() { vec2 c = vec2(gl_VertexID % 2, gl_VertexID / 2) * 2. - 1.; p = c * 3.4 + vec2(.5, .3); color = vec4(tint.rgb, cell.w); h = cell.z; gl_Position = screen(board(vec3(cell.x + .5 + p.x, 0., cell.y + .5 + p.y))); }`, String.raw`#version 300 es
+    precision highp float; in vec2 p; flat in vec4 color; flat in float h; out vec4 o;
+    void main() {
+      float shade = 0.; for (int i = 0; i < 12; i++) { float t = (float(i) + .5) / 12. * h; vec2 q = abs(p - vec2(1.76, 1.) * t) - .46; shade = max(shade, (1. - smoothstep(-.06 - .12 * t, .1 + .42 * t, max(q.x, q.y))) * (1. - .25 * t)); }
+      vec2 q = max(abs(p) - .45, 0.); float far = length(q), near = color.a * h / .8 * (.44 * exp(-far * 2.6) + .1 * exp(-far * 1.1)) * smoothstep(3., 1.4, far); shade *= .34 * smoothstep(0., .25, h);
+      vec3 c = pow(color.rgb, vec3(1. / 2.2)); float a = near + shade * (1. - near); o = vec4(c * near + vec3(.30, .36, .50) * shade * (1. - near), a);
+    }`]
+  // The letters are in the picture. They hide what is behind them, and payments next to them colour their sides.
+  const WALL = [COMMON + String.raw`
+    layout(location=0) in vec3 at; layout(location=1) in vec3 n; layout(location=2) in vec4 cell; out vec3 p; flat out vec3 normal;
+    void main() { p = vec3(cell.x + .5 + at.x, at.y < -1. ? 0. : cell.z + at.y, cell.y + .5 + at.z); normal = n; gl_Position = screen(board(p)); }`, String.raw`#version 300 es
+    precision highp float; uniform sampler2D state; uniform vec4 area; in vec3 p; flat in vec3 normal; out vec4 o;
+    // The sides are polished: a place on them shows the floor that the camera would see there in a mirror, a little blurred. state: the light of each key (square root) and how far it is raised
+    void main() {
+      o = vec4(0.); if (normal.y > .5) return; vec2 way = normal.z > .5 ? vec2(.41, 1.18) : vec2(-.41, -1.18); vec3 sum = vec3(0.);
+      for (int i = 0; i < 9; i++) {
+        vec2 j = vec2(i % 3 - 1, i / 3 - 1); float w = i == 4 ? .25 : j.x * j.y == 0. ? .125 : .0625;
+        vec4 low = texture(state, (p.xz + way * p.y + j * (.34 + .2 * p.y) - area.xy) / area.zw), high = texture(state, (p.xz + way * max(0., p.y - .75) + normal.xz * .3 + j * (.3 + .16 * p.y) - area.xy) / area.zw);
+        sum += w * (low.rgb * low.rgb + 1.3 * high.rgb * high.rgb * high.a * smoothstep(-.1, .5, p.y));
       }
-      color = vec4(pow(c, vec3(1. / 2.2)), 1.);
-    }`
-  // The shadows of the logo on the floor, drawn once: how much of the sun (r) and of the sky (g) a place can see.
-  const LIGHT = String.raw`#version 300 es
-    precision highp float; precision highp sampler2D; uniform sampler2D mask; uniform vec4 area; uniform vec2 size; out vec4 color;
-    float full(vec2 q) { return smoothstep(.38, .62, texture(mask, (q + 1.) / (size + 2.)).r); }
-    void main() {
-      vec2 q = area.xy + gl_FragCoord.xy / vec2(768., 384.) * area.zw; float sun = 0., sky = 0.;
-      for (int a = 0; a < 6; a++) for (int b = 0; b < 6; b++) { // a sun with an extent, so that shadows get softer with the distance
-        vec2 go = vec2(-.7, .2) + .3 * (vec2(a, b) / 5. - .5); float open = 1.;
-        for (int k = 1; k < 13; k++) { float t = float(k) * .2; open = min(open, 1. - full(q + go * t)); }
-        sun += open / 36.;
-      }
-      for (int a = 0; a < 16; a++) { float w = float(a) * .3927 + .2, shut = 0.; for (int k = 1; k < 13; k++) { float t = float(k) * .25; shut = max(shut, full(q + vec2(cos(w), sin(w)) * t) * 1.45 / sqrt(t * t + 2.9)); } sky += (1. - shut) / 16.; }
-      color = vec4(sun, sky, 0., 1.);
-    }`
-  const MAP = [768, 384]
+      vec3 c = pow(min(sum * .62, vec3(1.)), vec3(1. / 2.2)); o = vec4(c, max(c.r, max(c.g, c.b)));
+    }`]
 
-  /** Triangles of one key: a flat top, a slanted edge and the two sides that can be seen. */
+  /** Triangles of one key: a flat top, a slanted edge and the sides that can be seen. */
   function shape() {
-    const a = 0.445, b = 0.5, low = -0.1, out = []
-    const quad = (p, n, m = n) => { const v = [p[0], n, p[1], n, p[2], m, p[0], n, p[2], m, p[3], m]; for (const x of v) out.push(...x) }
-    quad([[-a, 0, -a], [-a, 0, a], [a, 0, a], [a, 0, -a]], [0, 1, 0])
-    const s = 0.62, u = 0.78
-    quad([[-a, 0, a], [-b, low, b], [b, low, b], [a, 0, a]], [0, u, s]); quad([[a, 0, -a], [b, low, -b], [-b, low, -b], [-a, 0, -a]], [0, u, -s])
-    quad([[-a, 0, -a], [-b, low, -b], [-b, low, b], [-a, 0, a]], [-s, u, 0]); quad([[a, 0, a], [b, low, b], [b, low, -b], [a, 0, -a]], [s, u, 0])
-    quad([[-b, low, b], [-b, -3, b], [b, -3, b], [b, low, b]], [0, 0, 1]); quad([[-b, low, -b], [-b, -3, -b], [-b, -3, b], [-b, low, b]], [-1, 0, 0]); quad([[b, low, b], [b, -3, b], [b, -3, -b], [b, low, -b]], [1, 0, 0])
+    const a = 0.43, b = 0.5, e = -0.055, low = -3, out = [], quad = (p, n) => { for (const i of [0, 1, 2, 0, 2, 3]) out.push(...p[i], ...n) }
+    quad([[-a, 0, -a], [-a, 0, a], [a, 0, a], [a, 0, -a]], [0, 1, 0]); const s = 0.6, u = 0.8
+    quad([[-a, 0, a], [-b, e, b], [b, e, b], [a, 0, a]], [0, u, s]); quad([[-a, 0, -a], [-b, e, -b], [-b, e, b], [-a, 0, a]], [-s, u, 0]); quad([[a, 0, a], [b, e, b], [b, e, -b], [a, 0, -a]], [s, u, 0]); quad([[a, 0, -a], [b, e, -b], [-b, e, -b], [-a, 0, -a]], [0, u, -s])
+    quad([[-b, e, b], [-b, low, b], [b, low, b], [b, e, b]], [0, 0, 1]); quad([[-b, e, -b], [-b, low, -b], [-b, low, b], [-b, e, b]], [-1, 0, 0]); quad([[b, e, b], [b, low, b], [b, low, -b], [b, e, -b]], [1, 0, 0])
     return new Float32Array(out)
   }
-
   const sub = (a, b) => a.map((v, i) => v - b[i]), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l) }
 
-  /** The camera sees a drawing board of 1600 x 1000 (wide) or 390 x 390 (phone). The screen shows a part of it, as the picture in the page does. */
+  /* The camera of the pictures. It sees a drawing board of 1600 x 1000 (wide) or 390 x 390 (phone), and the screen shows a part of it. units: how much of this the picture shows from left to right, and tall: from top to bottom.
+     first: the payments of the picture, as [way, colour, x, z]. A way is a list of corners. gaps: the places between the letters, where a payment from the pointer goes to. */
+  const T = -60, E = 70, L = -60, R = 110 // far outside of the screen
   const VIEWS = {
-    wide: { size: [1600, 1000], half: 24.6, look: [20.4, 0, 9.8], from: [-0.22, 1.2, 1], rows: ROWS, fit: (w, h) => Math.min(w / 1600, h / 760) },
-    phone: { size: [390, 390], half: 8.5, look: [4.4, 0, 3.7], from: [-0.42, 1.12, 1], rows: ROWS.map((r) => r.slice(0, 8)), fit: (w, h) => w / 390 },
+    wide: { size: [1600, 1000], half: 23, look: [18.3, 0, 8.5], from: [-0.35, 0.85, 1], rows: ROWS, units: (ratio) => 1000 * ratio, tall: 1000, most: 13, gaps: [8, 16, 24, 32],
+      ways: [[[8, E], [8, 2]], [[16, E], [16, 12], [24, 12], [24, 4]], [[R, 14], [32, 14], [32, 4]], [[24, T], [24, 3]], [[36, E], [36, 5]], [[L, -3], [16, -3], [16, 3]], [[30, E], [30, 11], [16, 11], [16, 4]], [[L, 10], [8, 10], [8, 5]], [[R, -6], [32, -6], [32, 2]], [[20, E], [20, 5]], [[R, 9], [40, 9], [40, 4]], [[L, 3], [-1, 3]], [[12, T], [12, -1]], [[36, T], [36, 2]], [[R, -2], [40, -2], [40, 3]], [[3, E], [3, 8]]],
+      first: [[0, LIME, 8, 11], [1, ORANGE, 17, 12], [2, BLUE, 33, 14], [3, PINK, 24, -3], [4, ORANGE, 36, 5], [5, BLUE, 3, -3], [6, PINK, 19, 11]] },
+    phone: { size: [390, 390], half: 8.3, look: [4.4, 0, 3.9], from: [-0.35, 0.85, 1], rows: ROWS.map((r) => r.slice(0, 8)), units: () => 390, tall: 400, most: 5, gaps: [2, 8],
+      ways: [[[8, E], [8, 2]], [[L, 10], [8, 10], [8, 5]], [[R, -3], [5, -3], [5, 2]], [[2, T], [2, 4]], [[R, 6], [8, 6]], [[L, 3], [-1, 3]], [[4, E], [4, 8]], [[R, 11], [8, 11], [8, 4]]],
+      first: [[0, ORANGE, 8, 3], [1, BLUE, 1, 10], [2, PINK, 6, -3]] },
   }
 
-  function start(canvas, { area = canvas, ratio = Math.min(devicePixelRatio || 1, 2), keep = false, scale } = {}) {
-    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: !keep, preserveDrawingBuffer: keep })
-    const soft = (gl) => /swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER))
-    if (!gl || (!keep && soft(gl))) return null // drawing with the main processor alone would make the page slow
-    const program = (vertex, fragment) => {
+  /** picture: the loaded picture without payments. Returns null if the device cannot do this with its graphics processor. */
+  function start(canvas, picture, { area = canvas } = {}) {
+    let ratio = Math.min(devicePixelRatio || 1, 2)
+    const gl = canvas.getContext('webgl2', { antialias: true, failIfMajorPerformanceCaveat: true })
+    if (!gl || /swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER))) return null
+    const program = ([vertex, fragment]) => {
       const p = gl.createProgram()
       for (const [type, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(type); gl.shaderSource(s, code); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s) }
       gl.linkProgram(p); const at = {}; return { p, at: (n) => (at[n] ??= gl.getUniformLocation(p, n)) }
     }
-    const texture = (unit, w, h, data, format = [gl.RGBA8, gl.RGBA], smooth) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, format[0], w, h, 0, format[1], gl.UNSIGNED_BYTE, data); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, smooth ? gl.LINEAR : gl.NEAREST], [gl.TEXTURE_MAG_FILTER, smooth ? gl.LINEAR : gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t }
-    const main = program(VERTEX, FRAGMENT), box = shape(), count = box.length / 6
-    const array = gl.createVertexArray(), cells = gl.createBuffer(); gl.bindVertexArray(array)
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, box, gl.STATIC_DRAW)
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12)
-    gl.bindBuffer(gl.ARRAY_BUFFER, cells); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.SHORT, false, 6, 0); gl.vertexAttribDivisor(2, 1)
-    gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.clearColor(0.933, 0.941, 0.953, 1)
-
-    let view, name, eye, frame, W, D, X0, Z0, state, instances, payments, active, routes, lightmap, from, time
-    const solid = (x, z) => view.rows[z]?.[x] === '#'
-
-    function light() { // once for each view
-      const w = view.rows[0].length, dots = new Uint8Array((w + 2) * 10); view.rows.forEach((r, z) => [...r].forEach((c, x) => { if (c === '#') dots[(z + 1) * (w + 2) + x + 1] = 255 }))
-      const mask = texture(2, w + 2, 10, dots, [gl.R8, gl.RED], true)
-      lightmap = [-6, -6, w + 12, 20]; const map = texture(1, MAP[0], MAP[1], null, undefined, true), f = gl.createFramebuffer(), p = program('#version 300 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID%2,gl_VertexID/2)*4.-1.,0.,1.);}', LIGHT)
-      gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, map, 0)
-      gl.useProgram(p.p); gl.uniform1i(p.at('mask'), 2); gl.uniform4fv(p.at('area'), lightmap); gl.uniform2f(p.at('size'), w, 8); gl.viewport(0, 0, ...MAP); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3)
-      gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteTexture(mask); gl.deleteProgram(p.p)
+    const keys = program(KEY), pools = program(POOL), walls = program(WALL), box = shape(), corners = box.length / 6, data = new Float32Array(8 * 1500)
+    const list = (buffer) => { // the corners of a key, and a list with its places
+      const a = gl.createVertexArray(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, solidBox); for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, i * 12) }
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer); for (const i of [2, 3]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, (i - 2) * 16); gl.vertexAttribDivisor(i, 1) } return a
     }
-    /** From a place on the board to a place on the floor. */
-    function floor(x, y) { const { size, half } = view, nx = (x / size[0]) * 2 - 1, ny = 1 - (y / size[1]) * 2, d = frame.ahead.map((v, i) => v + frame.right[i] * nx * frame.tan * (size[0] / size[1]) + frame.up[i] * ny * frame.tan), t = -from[1] / d[1]; return [from[0] + d[0] * t, from[2] + d[2] * t] }
+    const solidBox = gl.createBuffer(), moving = gl.createBuffer(), resting = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, solidBox); gl.bufferData(gl.ARRAY_BUFFER, box, gl.STATIC_DRAW)
+    gl.bindBuffer(gl.ARRAY_BUFFER, moving); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW); const movers = list(moving), letters = list(resting)
+    const texture = (at, filter) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + at); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v) }
+    let view, name, eye, frame, from, W, D, X0, Z0, state, solids, shown, k, crop, payments = [], next = 1
+    const show = (img) => { shown = img; gl.activeTexture(gl.TEXTURE1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, img); if (view) { resize(); draw(0) } }
+    texture(0, gl.LINEAR); texture(1, gl.LINEAR); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); show(picture)
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(0, 0, 0, 0)
+
+    const solid = (x, z) => view.rows[z]?.[x] === '#'
     function camera() {
       const { size, half, look } = view, tan = Math.tan(Math.PI / 20), aspect = size[0] / size[1], far = half / (tan * aspect)
       from = unit(view.from).map((v, i) => v * far + look[i]); const ahead = unit(sub(look, from)), right = unit(cross(ahead, [0, 1, 0])), up = cross(right, ahead)
-      frame = { ahead, right, up, tan }; const a = 1 / (tan * aspect), b = 1 / tan, n = 10, f = 400, e = (v) => -dot(v, from)
-      eye = new Float32Array([right[0] * a, up[0] * b, -ahead[0] * -((f + n) / (n - f)), ahead[0], right[1] * a, up[1] * b, -ahead[1] * -((f + n) / (n - f)), ahead[1], right[2] * a, up[2] * b, -ahead[2] * -((f + n) / (n - f)), ahead[2], e(right) * a, e(up) * b, 0, e(ahead)])
-      const z = (f + n) / (f - n); for (let i = 0; i < 3; i++) eye[i * 4 + 2] = ahead[i] * z; eye[14] = e(ahead) * z - (2 * f * n) / (f - n)
+      frame = { ahead, right, up, tan }; const a = 1 / (tan * aspect), b = 1 / tan, n = far * 0.3, f = far * 3, e = (v) => -dot(v, from), z = (f + n) / (f - n)
+      eye = new Float32Array([right[0] * a, up[0] * b, ahead[0] * z, ahead[0], right[1] * a, up[1] * b, ahead[1] * z, ahead[1], right[2] * a, up[2] * b, ahead[2] * z, ahead[2], e(right) * a, e(up) * b, e(ahead) * z - (2 * f * n) / (f - n), e(ahead)])
     }
+    /** From a place on the board to a place on the floor. */
+    const floor = (x, y) => { const { size } = view, nx = (x / size[0]) * 2 - 1, ny = 1 - (y / size[1]) * 2, d = frame.ahead.map((v, i) => v + frame.right[i] * nx * frame.tan * (size[0] / size[1]) + frame.up[i] * ny * frame.tan), t = -from[1] / d[1]; return [from[0] + d[0] * t, from[2] + d[2] * t] }
     function build(w, h) {
-      const next = w < 560 ? 'phone' : 'wide', k = scale ?? VIEWS[next].fit(w, h), changed = next !== name
-      if (changed) { name = next; view = VIEWS[name]; camera(); light() }
+      const now = w < 560 ? 'phone' : 'wide', changed = now !== name
+      if (changed) {
+        name = now; view = VIEWS[name]; camera(); const o = []; view.rows.forEach((r, z) => [...r].forEach((c, x) => { if (c === '#' || (z < 2 && (x === 6 || x === 7))) o.push(x, z, TALL, 0, 0, 0, 0, 0) }))
+        solids = o.length / 8; gl.bindBuffer(gl.ARRAY_BUFFER, resting); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o), gl.STATIC_DRAW)
+      }
+      // k: how many pixels of the screen one unit of the board has. crop: where the board is in the picture.
+      const [sw, sh] = view.size, units = view.units(shown.naturalWidth / shown.naturalHeight); k = shown.clientWidth / units; crop = [sw / units, sh / view.tall, (1 - sw / units) / 2, 0]
       // the keys that this screen can show
-      const [sw] = view.size, side = w / k / 2, low = (h / k) * 0.9, corners = [[sw / 2 - side, 0], [sw / 2 + side, 0], [sw / 2 - side, low], [sw / 2 + side, low]].map(([x, y]) => floor(x, y)), xs = corners.map((c) => c[0]), zs = corners.map((c) => c[1])
-      const x0 = Math.floor(Math.min(...xs)) - 3, x1 = Math.ceil(Math.max(...xs)) + 3, z0 = Math.floor(Math.min(...zs)) - 3, z1 = Math.ceil(Math.max(...zs)) + 3
-      if (!changed && x0 >= X0 && z0 >= Z0 && x1 <= X0 + W && z1 <= Z0 + D) return
-      X0 = x0; Z0 = z0; W = x1 - x0; D = z1 - z0; state = new Uint8Array(W * D * 4); active = new Map()
-      const list = []; for (let z = z1 - 1; z >= z0; z--) for (let x = x0; x < x1; x++) list.push(x, z, solid(x, z) ? 1 : 0)
-      instances = list.length / 3; gl.bindBuffer(gl.ARRAY_BUFFER, cells); gl.bufferData(gl.ARRAY_BUFFER, new Int16Array(list), gl.STATIC_DRAW); texture(0, W, D, state)
-      // Payments run along the gaps of the logo. A way is a list of corners.
-      const top = -40, end = 44, left = -48, right = 88
-      routes = [[[2, top], [2, 5], [8, 5], [8, end]], [[5, top], [5, 2], [8, 2], [8, end]], [[left, 10], [8, 10], [8, top]], [[left, -3], [right, -3]], [[right, 11], [left, 11]], [[left, 14], [right, 14]], [[right, -6], [left, -6]]]
-      if (name === 'wide') routes.push([[16, end], [16, 5], [11, 5]], [[16, top], [16, 2], [11, 2]], [[24, top], [24, 5], [29, 5]], [[32, end], [32, 2], [27, 2]], [[16, top], [16, 9], [36, 9], [36, 5]], [[24, end], [24, top]], [[32, top], [32, 9], [right, 9]], [[right, -2], [36, -2], [36, 2]], [[20, end], [20, 5]], [[left, 9], [20, 9], [20, 5]], [[right, 6], [40, 6], [40, -4], [left, -4]])
-      payments = []; time = 0
-      // The first moment is always the same, because the picture in the page shows it.
-      // way, colour, and the place where the payment is in this moment
-      const first = name === 'wide' ? [[0, 0, 8, 12], [7, 1, 11, 5], [8, 2, 11, 2], [10, 3, 28, 2], [15, 0, 20, 5], [5, 2, 35, 14], [4, 1, 19, 11], [14, 1, 36, 1], [3, 3, 6, -3], [6, 0, 34, -6]] : [[0, 0, 8, 9], [1, 2, 5, -3], [3, 3, -1, -3], [2, 1, 4, 10]]
-      first.forEach(([route, color, x, z]) => pay(route, color, [x, z])); for (let i = 0; i < 40; i++) move(1 / 30, true); time = 0
+      const side = w / k / 2, low = (h / k) * 0.9, edge = [[sw / 2 - side, 0], [sw / 2 + side, 0], [sw / 2 - side, low], [sw / 2 + side, low]].map(([x, y]) => floor(x, y)), xs = edge.map((c) => c[0]), zs = edge.map((c) => c[1])
+      X0 = Math.floor(Math.min(...xs)) - 2; Z0 = Math.floor(Math.min(...zs)) - 2; W = Math.ceil(Math.max(...xs)) + 2 - X0; D = Math.ceil(Math.max(...zs)) + 2 - Z0; state = new Uint8Array(W * D * 4)
+      gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, D, 0, gl.RGBA, gl.UNSIGNED_BYTE, state)
+      if (changed) { payments = []; for (const [way, color, x, z] of view.first) pay(view.ways[way], color, [x, z]) }
     }
-    /** Starts a payment outside of the screen, or so that it reaches the place 'to' after 40 steps. */
-    function pay(route = Math.floor(Math.random() * routes.length), color = Math.floor(Math.random() * 4), to) {
-      const way = routes[route % routes.length], cells = [], seen = ([x, z]) => x >= X0 && z >= Z0 && x < X0 + W && z < Z0 + D
-      for (let i = 1; i < way.length; i++) { let [x, z] = way[i - 1]; const [a, b] = way[i], dx = Math.sign(a - x), dz = Math.sign(b - z); while (x !== a || z !== b) { cells.push([x, z]); x += dx; z += dz } }
-      cells.push(way.at(-1)); const begin = to ? cells.findIndex(([x, z]) => x === to[0] && z === to[1]) - 13 : Math.max(0, cells.findIndex(seen) - 1)
-      payments.push({ cells: cells.slice(0, cells.findLastIndex(seen) + 2), at: begin, color, speed: to ? 9.76 : 9 + Math.random() * 5, rest: 0, last: begin - 1 })
+    const inside = ([x, z]) => x >= X0 && z >= Z0 && x < X0 + W && z < Z0 + D
+    /** Starts a payment outside of the screen or at the place 'at'. */
+    function pay(way = view.ways[Math.floor(Math.random() * view.ways.length)], color = Math.floor(Math.random() * 4), at) {
+      const cells = []; for (let i = 1; i < way.length; i++) { let [x, z] = way[i - 1]; const [a, b] = way[i], dx = Math.sign(a - x), dz = Math.sign(b - z); while (x !== a || z !== b) { cells.push([x, z]); x += dx; z += dz } } cells.push(way.at(-1))
+      payments.push({ cells, color, at: at ? cells.findIndex(([x, z]) => x === at[0] && z === at[1]) : Math.max(0, cells.findIndex(inside) - 1), speed: at ? 7.5 : 7 + Math.random() * 4, rest: 0 })
     }
-    let next = 0
-    function move(dt, still) {
-      const light = (x, z, color, heat, lift) => { if (x < X0 || z < Z0 || x >= X0 + W || z >= Z0 + D || solid(x, z)) return; const i = (z - Z0) * W + x - X0, a = active.get(i) ?? { heat: 0, lift: 0 }; a.color = color; a.heat = Math.max(a.heat, heat); a.up = lift; active.set(i, a) }
-      if (!still && (next -= dt) < 0 && payments.length < (name === 'phone' ? 6 : 16)) { pay(); next = name === 'phone' ? 0.7 : 0.3 }
-      for (const a of active.values()) a.up = 0
-      for (let k = payments.length - 1; k >= 0; k--) {
-        const p = payments[k]; p.at = Math.min(p.at + p.speed * dt, p.cells.length - 1); const c = Math.floor(p.at)
-        for (let j = Math.max(p.last + 1, c - 14, 0); j <= c; j++) light(...p.cells[j], p.color, 1 - (c - j) * 0.06, 0)
-        light(...p.cells[c], p.color, 1, 1); p.last = c
-        if (c === p.cells.length - 1 && (p.rest += dt) > 2.6) payments.splice(k, 1)
-      }
-      const fade = Math.exp(-dt * 1.55), follow = Math.min(1, dt * 12)
-      for (const [i, a] of active) {
-        a.heat *= fade; a.lift += (a.up - a.lift) * follow; const s = Math.min(1, a.heat * 1.25), g = s * s * (3 - 2 * s)
-        if (a.heat < 0.012 && a.lift < 0.01) { active.delete(i); state[i * 4 + 1] = state[i * 4 + 2] = 0 } else { state[i * 4] = a.color * 85; state[i * 4 + 1] = g * 255; state[i * 4 + 2] = a.lift * 255 }
-      }
+    function move(dt) {
+      if ((next -= dt) < 0 && payments.length < view.most) { pay(); next = name === 'phone' ? 1.1 : 0.55 }
+      for (const p of payments) { const end = p.cells.length - 1; if (p.at < end || p.rest > 1.4) p.at += p.speed * dt; if (p.at >= end && p.rest <= 1.4) { p.at = end; p.rest += dt } } // a payment that has arrived rests for a moment
+      payments = payments.filter((p) => p.at < p.cells.length + LONG)
     }
-    const hand = { x: 99, z: 99, to: [99, 99], strength: 0, inside: false }, rings = []
+    const hand = { x: 0, z: 0, to: [0, 0], strength: 0, inside: false }, rings = []
     function draw(dt) {
-      time += dt; hand.strength += ((hand.inside ? 1 : 0) - hand.strength) * Math.min(1, dt * 5); hand.x += (hand.to[0] - hand.x) * Math.min(1, dt * 9); hand.z += (hand.to[1] - hand.z) * Math.min(1, dt * 9)
-      for (const r of rings) r.t += dt; while (rings[0]?.t > 3) rings.shift()
-      const w = canvas.clientWidth, h = canvas.clientHeight, k = scale ?? view.fit(w, h), u = (n) => main.at(n), y = (view.size[1] * k) / h
+      hand.strength += ((hand.inside ? 1 : 0) - hand.strength) * Math.min(1, dt * 5); hand.x += (hand.to[0] - hand.x) * Math.min(1, dt * 10); hand.z += (hand.to[1] - hand.z) * Math.min(1, dt * 10)
+      for (const r of rings) r.t += dt; while (rings[0]?.t > 2.2) rings.shift()
+      // every key that does not look like in the picture: x, z, height, heat, colour
+      const cells = new Map(), key = (x, z) => { if (!inside([x, z]) || solid(x, z) || (z < 2 && z >= 0 && (x === 6 || x === 7))) return null; const i = (z - Z0) * W + x - X0; let c = cells.get(i); if (!c) cells.set(i, (c = { x, z, h: 0, heat: 0, color: 0, lift: 0 })); return c }
+      for (const p of payments) for (let i = Math.max(0, Math.floor(p.at) - LONG + 1); i <= Math.min(p.cells.length - 1, Math.floor(p.at) + 1); i++) {
+        const u = p.at - i, heat = u < 0 ? Math.min(1, (1 + u) * 3) : 1 - u / LONG, lift = u < 0 ? 1 + u : Math.max(0, 1 - u / 2); if (heat <= 0) continue
+        const c = key(...p.cells[i]); if (!c) continue; if (heat > c.heat) { c.heat = heat; c.color = p.color } c.lift = Math.max(c.lift, lift)
+      }
+      const hill = (x, z, r, height) => { for (let b = Math.ceil(z - r - 0.5); b <= z + r - 0.5; b++) for (let a = Math.ceil(x - r - 0.5); a <= x + r - 0.5; a++) { const h = height(Math.hypot(a + 0.5 - x, b + 0.5 - z)); if (h > 0.01) { const c = key(a, b); if (c) c.h += h } } }
+      if (hand.strength > 0.01) hill(hand.x, hand.z, 5.5, (d) => (d < 5.5 ? 0.85 * hand.strength * (0.5 + 0.5 * Math.cos((d / 5.5) * Math.PI)) : 0))
+      for (const r of rings) { const far = r.t * 15, soft = 0.8 * Math.max(0, 1 - r.t / 2.2); hill(r.x, r.z, far + 2, (d) => (Math.abs(d - far) < 2 ? soft * (0.5 + 0.5 * Math.cos(((d - far) / 2) * Math.PI)) : 0)) }
+      state.fill(0); let n = 0, m = 0
+      const put = (c, h, heat) => { const t = AGENTS[c.color], i = 8 * n++; data[i] = c.x; data[i + 1] = c.z; data[i + 2] = h; data[i + 3] = heat; data[i + 4] = t[0]; data[i + 5] = t[1]; data[i + 6] = t[2] }
+      for (const c of cells.values()) if (c.lift > 0.02 && n < 200) put(c, c.lift * LIFT, c.heat); m = n // these give light and shadow
+      for (const [i, c] of cells) { if (n >= 1500) break; put(c, c.h + c.lift * LIFT, c.heat); if (c.heat) { const s = Math.min(1, 0.42 * c.heat ** 2.2 + c.lift), t = AGENTS[c.color]; for (let j = 0; j < 3; j++) state[i * 4 + j] = 255 * Math.sqrt(t[j] * s); state[i * 4 + 3] = c.lift * 255 } }
+
+      const w = canvas.clientWidth, h = canvas.clientHeight, y = (view.size[1] * k) / h
       gl.activeTexture(gl.TEXTURE0); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, D, gl.RGBA, gl.UNSIGNED_BYTE, state)
-      gl.useProgram(main.p); gl.bindVertexArray(array); gl.viewport(0, 0, canvas.width, canvas.height); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-      gl.uniformMatrix4fv(u('eye'), false, eye); gl.uniform4f(u('fit'), (view.size[0] * k) / w, y, 1 - y, 0); gl.uniform1f(u('time'), time); gl.uniform2f(u('corner'), X0, Z0); gl.uniform4f(u('hand'), hand.x, hand.z, hand.strength, 0)
-      const r = new Float32Array(12); rings.slice(-3).forEach((o, i) => r.set([o.x, o.z, o.t, 1], i * 4)); gl.uniform4fv(u('ring'), r)
-      gl.uniform1i(u('state'), 0); gl.uniform1i(u('light'), 1); gl.uniform4fv(u('area'), lightmap); gl.uniform3fv(u('agent'), AGENTS.flat()); gl.uniform3fv(u('from'), from)
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, count, instances)
+      gl.bindBuffer(gl.ARRAY_BUFFER, moving); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n * 8)
+      gl.viewport(0, 0, canvas.width, canvas.height); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+      const use = (p) => { gl.useProgram(p.p); gl.uniformMatrix4fv(p.at('eye'), false, eye); gl.uniform4f(p.at('fit'), (view.size[0] * k) / w, y, 1 - y, 0) }
+      const wall = () => { use(walls); gl.bindVertexArray(letters); gl.uniform1i(walls.at('state'), 0); gl.uniform4f(walls.at('area'), X0, Z0, W, D); gl.drawArraysInstanced(gl.TRIANGLES, 0, corners, solids) }
+      gl.colorMask(false, false, false, false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 2); wall(); gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true)
+      gl.bindVertexArray(movers); gl.depthMask(false); use(pools); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, m); gl.depthMask(true)
+      use(keys); gl.uniform1i(keys.at('picture'), 1); gl.uniform4f(keys.at('crop'), ...crop); gl.drawArraysInstanced(gl.TRIANGLES, 0, corners, n)
+      wall()
     }
     function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; build(w, h); canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio) }
-    const place = (e) => { const b = canvas.getBoundingClientRect(), k = view.fit(b.width, b.height); return floor(view.size[0] / 2 + (e.clientX - b.left - b.width / 2) / k, (e.clientY - b.top) / k) }
-    if (!keep) {
-      area.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; hand.to = place(e); if (!hand.inside) [hand.x, hand.z] = hand.to; hand.inside = true }, { passive: true })
-      area.addEventListener('pointerleave', () => { hand.inside = false })
-      area.addEventListener('pointerdown', (e) => { if (!e.target.closest('a, button')) { const [x, z] = place(e); rings.push({ x, z, t: 0 }) } }, { passive: true })
-    }
-    resize(); draw(0)
+    const place = (e) => { const b = canvas.getBoundingClientRect(); return floor(view.size[0] / 2 + (e.clientX - b.left - b.width / 2) / k, (e.clientY - b.top) / k) }
+    const off = new AbortController(), on = (e, f) => area.addEventListener(e, f, { passive: true, signal: off.signal })
+    on('pointermove', (e) => { if (e.pointerType === 'touch') return; hand.to = place(e); if (!hand.inside && hand.strength < 0.05) [hand.x, hand.z] = hand.to; hand.inside = e.clientY - canvas.getBoundingClientRect().top < 740 * k })
+    on('pointerleave', () => { hand.inside = false })
+    on('click', (e) => { // a click sends a payment
+      if (e.target.closest('a, button') || !playing) return; const [x, z] = place(e), a = Math.floor(x), b = Math.floor(z); rings.push({ x, z, t: 0 }); const gap = view.gaps.reduce((p, q) => (Math.abs(q - a) < Math.abs(p - a) ? q : p))
+      pay(b < 0 ? [[a, b], [gap, b], [gap, 3]] : b > 7 ? [[a, b], [gap, b], [gap, 4]] : [[a, b], [a, 9], [gap, 9], [gap, 4]], undefined, [a, b])
+    })
     let playing = false, visible = true, last = 0, id = 0, sum = 0, frames = 0, gone = false
-    const field = {
-      play() { playing = true; wake() }, pause() { playing = false }, draw, time: () => time,
-      /** Called when the device is too slow for this. */
-      onslow: null, end() { gone = true; playing = false; gl.getExtension('WEBGL_lose_context')?.loseContext() },
-    }
+    resize(); draw(0)
+    const field = { /** Takes another picture of the floor. */ show, play() { playing = true; wake() }, pause() { playing = false }, /** Called when the device is too slow for this. */ onslow: null, end() { gone = true; playing = false; off.abort(); gl.getExtension('WEBGL_lose_context')?.loseContext() } }
     // A slow device gets fewer pixels first. If that is not enough, the picture stays.
     const watch = (dt) => { if (dt > 0.25) return; sum += dt; if (++frames < 30) return; const mean = sum / frames; sum = frames = 0; if (mean > 0.021 && ratio > 1) { ratio = Math.max(1, ratio - 0.5); resize() } else if (mean > 0.034) field.onslow?.() }
     const loop = (now) => { id = 0; if (!playing || !visible || gone) return; const dt = (now - last) / 1000; last = now; watch(dt); move(Math.min(0.05, dt)); draw(Math.min(0.05, dt)); id = requestAnimationFrame(loop) }
     const wake = () => { if (playing && visible && !id && !gone) { last = performance.now(); id = requestAnimationFrame(loop) } }
-    if (!keep) {
-      new ResizeObserver(() => requestAnimationFrame(() => { if (!gone) { resize(); draw(0) } })).observe(canvas)
-      new IntersectionObserver(([e]) => { visible = e.isIntersecting && !document.hidden; wake() }).observe(canvas); document.addEventListener('visibilitychange', () => { visible = !document.hidden; wake() })
-      canvas.addEventListener('webglcontextlost', () => { if (!gone) { gone = true; field.onslow?.() } })
-    }
+    new ResizeObserver(() => requestAnimationFrame(() => { if (!gone) { resize(); draw(0) } })).observe(canvas)
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting && !document.hidden; wake() }).observe(canvas); document.addEventListener('visibilitychange', () => { visible = !document.hidden; wake() }, { signal: off.signal })
+    canvas.addEventListener('webglcontextlost', () => { if (!gone) { gone = true; field.onslow?.() } })
     return field
   }
   window.LeashField = { start }

@@ -25,14 +25,14 @@ Each limit is a gate. What was spent today hangs down from its top, so the openi
 
 ## What a payment costs
 
-Local gas cost per payment, rounded. Each square represents 1,000 gas. An ML-DSA-65 signature is 3,309 bytes, about 51 times the size of a 65-byte wallet signature. Agents that share a key also share the signature, so each payment costs less.
+Local gas cost per payment, rounded. Each layer of a tower is 10,000 gas. An ML-DSA-65 signature is 3,309 bytes, about 51 times the size of a 65-byte wallet signature. Agents that share a key also share the signature, so each payment costs less.
 
-- **83,000** gas per payment — One payment, signed by an ordinary wallet
-- **159,000** gas per payment — One agent with a post-quantum key
-- **85,000** gas per payment — 2 agents share a signature
-- **31,000** gas per payment — 10 agents share a signature
-- **21,000** gas per payment — 50 agents share a signature
-- **0.27** gas per payment — A stream of a million payments. One square pays for 3,700 of them.
+1. **83,000** gas per payment. One payment, signed by an ordinary wallet
+2. **159,000** gas per payment. One agent with a post-quantum key
+3. **85,000** gas per payment. 2 agents share a signature
+4. **31,000** gas per payment. 10 agents share a signature
+5. **21,000** gas per payment. 50 agents share a signature
+6. **0.27** gas per payment. A stream of a million payments
 
 Before the first payment, a vault costs 3,454,451 gas, a new post-quantum key 512,868 and a new agent 242,514, once each.
 
@@ -74,11 +74,13 @@ The TypeScript SDK runs in Node and browsers. Follow the [SDK guide](https://git
 ### Add an agent
 
 ```
-// 10 dollars a day, 2 of them guaranteed
-const limits = { cap: 10_000_000n, floor: 2_000_000n, expiry: now + 30 * day }
+// 10 dollars a day for 30 days, 2 of them guaranteed
+const expiry = now + 30 * day
+const limits = { cap: 10_000_000n, floor: 2_000_000n, expiry }
+const stopHash = stopHashOf(vault, 0, agentSecret)
 
 const draft = vault.draft(0)
-draft.addNode(0, limits, agent.authority, stopHashOf(vault, 0, agentSecret), node)
+draft.addNode(0, limits, agent.authority, stopHash, node)
 await vault.send(owner, draft)
 ```
 
@@ -111,7 +113,8 @@ import { xLayerTestnet as chain } from 'viem/chains'
 
 const transport = http('https://testrpc.xlayer.tech/terigon')
 const reader = createPublicClient({ chain, transport, pollingInterval: 1_000 })
-const relayer = createWalletClient({ chain, transport, account: privateKeyToAccount(privateKey) })
+const account = privateKeyToAccount(privateKey)
+const relayer = createWalletClient({ chain, transport, account })
 // The relayer pays for the gas and has no other rights
 ```
 
@@ -126,7 +129,7 @@ sh hapteron/bindings/build.sh
 (cd leash && npm install && npm run build && npm test)
 ```
 
-### The testnet of X Layer
+## The testnet of X Layer
 
 The [faucet](https://web3.okx.com/xlayer/faucet) gives OKB for gas, and test coins.
 
