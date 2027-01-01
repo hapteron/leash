@@ -4,7 +4,7 @@
 
 LEASH gives AI agents daily spending limits. An owner deposits stablecoins into a vault on the X Layer testnet. The vault checks every payment against the agent’s limit and its team’s budget.
 
-LEASH runs on the testnet of X Layer. It is not on the mainnet yet, and no third party has audited it. [See what was checked](https://leash.hapteron.org/#checked)
+LEASH runs on the testnet of X Layer. It is not on the mainnet yet, and no third party has audited it. [See the test results](https://leash.hapteron.org/reference/)
 
 ## How it works
 
@@ -137,18 +137,6 @@ The [faucet](https://web3.okx.com/xlayer/faucet) gives OKB for gas, and test coi
 **Factory that makes vaults** — `0xdb1de0a8e9cd2749ea723f0accffcd600b91b3f0`
 
 **Test USDT, 6 decimals** — `0x9e29b3aada05bf2d2c827af80bd28dc0b9b4fb0c`
-
-## What was checked, and what was not
-
-See the [testnet results and gas measurements](https://leash.hapteron.org/reference/) for token compatibility, costs and links to the original tests.
-
-**Proven** — The rules for budgets, reservations and stops, in Lean.
-
-**Tested** — That the contracts follow these rules, with long random runs. Signatures, secrets, streams and the library, with real signatures on a local chain.
-
-**Tried on the testnet** — Payments, streams, stops and withdrawals, with test coins. 10,000 payments of 40 agents were on the chain within 4 seconds. 20 agents asked for 60 from a budget of 30 at the same moment, and exactly 30 were paid.
-
-**Not done yet** — An audit by a third party. LEASH has not run on the mainnet, no service that collects x402 payments was tried, and the contracts may change before the first release.
 
 ## Read it from the beginning
 
