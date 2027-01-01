@@ -110,12 +110,11 @@ await vault.stopWithSecret(node, agentSecret)
 import { createPublicClient, createWalletClient, http } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { xLayerTestnet as chain } from 'viem/chains'
-
 const transport = http('https://testrpc.xlayer.tech/terigon')
-const reader = createPublicClient({ chain, transport, pollingInterval: 1_000 })
-const account = privateKeyToAccount(privateKey)
-const relayer = createWalletClient({ chain, transport, account })
-// The relayer pays for the gas and has no other rights
+const testnet = { chain, transport, pollingInterval: 1_000 }
+const reader = createPublicClient(testnet)
+const account = privateKeyToAccount(privateKey) // pays for the gas
+const relayer = createWalletClient({ ...testnet, account })
 ```
 
 ### Build it
@@ -193,7 +192,7 @@ A large quantum computer could forge the signatures of ordinary wallets. An agen
 
 [Read on the LEASH website](https://leash.hapteron.org/reference/)
 
-X Layer testnet · Chain ID 1952 · December 2026
+X Layer testnet, chain ID 1952, December 2026
 
 LEASH is a set of smart contracts and a TypeScript SDK for giving AI agents spending limits. The vault that holds the tokens checks every payment against the agent’s budget and the budgets above it.
 

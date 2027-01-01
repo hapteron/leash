@@ -1,60 +1,85 @@
-/* Pages of the blog. Components are in leash.css. */
-.wrap { width: min(100% - 64px, 1376px); margin-inline: auto }
-.skip { position: absolute; left: 32px; top: -80px; z-index: 9 } .skip:focus { top: 12px }
-.top { padding-top: 0 }
+/* Pages of the blog, the page of the results and the one for wrong addresses. Components are in leash.css. */
 
-/* The list of all parts: a stair, because each part stands on the one before */
-.intro { display: grid; grid-template-columns: 7fr 5fr; gap: 24px 64px; align-items: end; padding: 96px 0 72px } .intro p { max-width: 52ch }
-.parts li { margin-bottom: 16px }
-.part { display: grid; grid-template-columns: 300px 1fr; text-decoration: none; min-height: 224px; --cut: 8px; padding: 0 }
+/* ---------- the arrangement ---------- */
+/* The same twelve columns as on the start page. A post has the list of all parts at 1, its text at 4 and its cover at 9.
+   Text is 672 px wide, which is six columns in a wide window and not more than 80 letters in a line. Figures, long code and the next part go to the right side of the page. */
+:root { --part: clamp(80px, 8.9vw, 128px); --gap: 32px; --side: 32px }
+body { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); min-height: 100svh }
+.wrap { width: min(100% - 2 * var(--side), 1376px); margin-inline: auto }
+.intro, .part, .post, .end .wrap { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap) }
+.skip { position: absolute; left: 32px; top: -80px; z-index: 9 } .skip:focus { top: 12px }
+.l-display, .post h1 { text-box: trim-both cap alphabetic; margin-left: -.03em }
 .cover { display: block; padding: 0; background: var(--agent, var(--ink)) } .cover img { width: 100%; height: 100%; object-fit: cover }
-.part > div:last-child { padding: 28px 32px; display: grid; grid-template-columns: 64px 1fr; align-content: center; gap: 8px 0 }
-.part .l-rail { font-size: 40px; grid-row: span 3 } .part h2 { font: 500 clamp(24px, 2.3vw, 32px)/1.12 var(--text); letter-spacing: -.025em; max-width: 24em; text-wrap: balance }
-.part p { max-width: 62ch } .part .l-quiet { font: var(--small) }
+
+/* ---------- the list of all parts ---------- */
+.intro { row-gap: 32px; align-items: start; padding: calc(var(--part) - 18px) 0 64px } .intro h1 { grid-column: 1 / span 7 } .intro p { grid-column: 8 / -1; max-width: 30.7em; text-box: trim-start cap alphabetic; text-wrap: pretty }
+.parts { display: grid; gap: 16px } .part { --cut: 8px; padding: 0; min-height: 240px; text-decoration: none }
+.part .cover { grid-column: 1 / span 3 } .part > div:last-child { grid-column: 4 / -1; display: grid; grid-template-columns: subgrid; align-content: center; row-gap: 12px; padding-block: 32px }
+.part .l-rail { font-size: 40px; grid-row: span 3 } .part > div > :not(.l-rail) { grid-column: 2 / -2 }
+.part h2 { font: 500 clamp(24px, 2.3vw, 32px)/1.12 var(--text); letter-spacing: -.025em; max-width: 24em; text-wrap: balance } .part p { max-width: 38.1em; text-wrap: pretty } .part .l-quiet { font: var(--small) }
 @media (hover: hover) { .part:hover h2 { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px } }
 
-/* A post */
-.post { display: grid; grid-template-columns: 232px minmax(0, 760px) 1fr; gap: 0 88px; padding-top: 56px }
-.post > header { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px 64px; align-items: end; margin-bottom: 72px }
-.post > header h1 { font: 500 clamp(36px, 4.4vw, 64px)/1.02 var(--text); letter-spacing: -.042em; word-spacing: .05em; text-wrap: balance; max-width: 15em }
-.post > header p { margin-top: 24px; font-size: 21px; line-height: 1.45; max-width: 46ch } .post > header p.l-small { margin-top: 20px; font: var(--small) }
+/* ---------- a post ---------- */
+.post { padding-top: 56px }
+.post > header { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: end; margin-bottom: 80px } .post > header > div { grid-column: 1 / span 8 } .post > header > .cover { grid-column: 9 / -1 }
+.post h1 { font: 500 clamp(36px, 4.4vw, 64px)/1.02 var(--text); letter-spacing: -.042em; word-spacing: .05em; text-wrap: balance; max-width: 15em }
+.post > header p { margin-top: 32px; font-size: 21px; line-height: 1.45; max-width: 28.2em; text-wrap: pretty } .post > header p.l-small { margin-top: 24px; font: var(--small); max-width: none; text-box: trim-end cap alphabetic }
 .post .cover { --cut: 16px; aspect-ratio: 4 / 3 }
-.series { position: sticky; top: 32px; align-self: start; font: var(--small) } .series h2 { font: 500 15px/1.3 var(--text); margin-bottom: 12px }
+.series { grid-column: 1 / span 3; max-width: 248px; position: sticky; top: 32px; align-self: start; font: var(--small) } .series h2 { font: 500 15px/1.3 var(--text); margin-bottom: 12px; text-box: trim-start cap alphabetic }
+/* The line of the part that is open stands beside the column, so all numbers begin at the same place. */
 .series a { display: grid; grid-template-columns: 22px 1fr; padding: 7px 8px 7px 10px; margin-left: -12px; text-decoration: none; color: var(--slate); border: solid transparent; border-width: 0 0 2px 2px }
 .series a[aria-current] { color: var(--ink); border-color: var(--ink) } @media (hover: hover) { .series a:hover { color: var(--ink) } }
 
-.text { min-width: 0 } .text > * + * { margin-top: 22px } .text > p, .text > ul, .text > ol { font-size: 19px; line-height: 1.58; max-width: 66ch }
+.text { grid-column: 4 / -1; min-width: 0 } .text > * { max-width: 672px } .text > figure, .text > .long, .text > .next { max-width: none }
+.text > * + * { margin-top: 22px } .text > p, .text > ul, .text > ol { font-size: 19px; line-height: 1.58; text-wrap: pretty } .text > p:first-child { text-box: trim-start cap alphabetic }
 .text h2 { font: 500 32px/1.12 var(--text); letter-spacing: -.03em; margin-top: 64px; text-wrap: balance; scroll-margin-top: 32px } .text h2 + * { margin-top: 18px }
 .text h3 { font: 500 21px/1.25 var(--text); letter-spacing: -.015em; margin-top: 40px }
-.text ul li, .text ol li { position: relative; padding-left: 28px } .text li + li { margin-top: 10px } .text ul li::before { content: ""; position: absolute; left: 2px; top: .56em; width: 8px; height: 8px; background: var(--ink) }
+.text ul li, .text ol li { position: relative; padding-left: 28px } .text li + li { margin-top: 10px } .text ul li::before { content: ""; position: absolute; left: 0; top: .56em; width: 8px; height: 8px; background: var(--ink) }
 .text ol { counter-reset: n } .text ol li { counter-increment: n } .text ol li::before { content: counter(n); position: absolute; left: 0; font-weight: 500 }
 .text a:not(.l-btn, .next) { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px } @media (hover: hover) { .text a:not(.l-btn, .next):hover { background: var(--lime); box-shadow: 0 0 0 3px var(--lime); text-decoration-color: transparent } }
 .text p code, .text li code, .text td code { font: 400 .9em/1 var(--code); background: var(--fog); padding: 2px 6px; word-spacing: 0; letter-spacing: 0; white-space: nowrap }
-.text .l-code, .text figure, .text .scroll { margin-block: 36px } .text .l-code pre { font-size: 15px; padding: 24px } .text .scroll { overflow-x: auto } .text .l-table { min-width: 520px; font-size: 16px }
-.text figure > .l-tile { padding: 28px } .text figcaption { font: var(--small); color: var(--slate); margin-top: 12px; max-width: 72ch }
+.text .l-code, .text .scroll { margin-block: 36px } .text .l-code pre { font-size: 15px; padding: 24px } .text .scroll { overflow-x: auto } .text .l-table { font-size: 16px }
+.text figure { margin-block: 48px; container-type: inline-size } .text figure > .l-tile { padding: 28px } .text figcaption { font: var(--small); color: var(--slate); margin-top: 12px; max-width: 672px }
 
-/* A figure: a question with a choice, a picture, and the result in words. On a wide screen it goes further to the right than the text. */
-.text figure { container-type: inline-size } @media (min-width: 1232px) { .text figure { margin-right: calc(1080px - min(100vw - 64px, 1376px)) } }
+/* A figure: a question with a choice, a picture, and the result in words */
 .text figure > * { display: block } .text figure .l-tile:not(.figure) > * + * { margin-top: 14px }
 .figure { --cut: 16px !important; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 28px 0 32px } .figure > :not(.scene) { margin-inline: 28px }
 .figure fieldset { border: 0; margin: 0; padding: 0; min-width: 0 } .figure fieldset + fieldset { margin-top: 20px } .figure legend { padding: 0; margin-bottom: 20px; text-wrap: balance } .figure legend:not(.l-heading) { font: 500 16px/1.3 var(--text); margin-bottom: 10px }
 .figure .l-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--paper) } .figure .l-seg span { justify-content: center; text-align: center; padding: 0 4px } .figure abbr { text-decoration: none } .figure .l-seg.last { grid-auto-flow: row; grid-template-columns: repeat(6, 1fr) } .figure .l-seg.last :last-child { grid-column: 1 / -1 } .figure .l-seg.tall { grid-auto-flow: row } .figure .l-seg.tall span { justify-content: start; padding: 0 16px }
-.text figure details { margin-top: 12px; font: var(--small) } .text figure summary { width: fit-content; cursor: pointer; padding: 6px 0; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px } .text figure details .l-table { min-width: 0; margin-top: 8px } .text figure details .n { width: 88px; padding-right: 24px } .text figure details td { padding-block: 8px }
+.text figure details { margin-top: 12px; font: var(--small) } .text figure summary { width: fit-content; cursor: pointer; padding: 6px 0; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px } .text figure details .l-table { max-width: 672px; margin-top: 8px } .text figure details .n { width: 88px; padding-right: 24px } .text figure details td { padding-block: 8px }
 .figure .result .l-heading { text-wrap: balance } .figure .result p + p { margin-top: 8px; font-size: 17px; line-height: 1.45; text-wrap: pretty }
 @container (min-width: 860px) { .figure { grid-template: "q s" auto "r s" 1fr / 340px minmax(0, 1fr); gap: 28px 16px; padding: 40px 0 } .figure > :not(.scene) { margin: 0 0 0 40px } .figure > .asks { grid-area: q } .figure > .scene { grid-area: s; align-self: center } .figure > .result { grid-area: r } }
 @container (max-width: 520px) { .figure { gap: 16px; padding: 20px 0 24px } .figure > :not(.scene) { margin-inline: 16px } }
 
-.state { margin-top: 72px !important }
-.next { display: grid; grid-template-columns: minmax(0, 1fr) 300px; text-decoration: none; margin-top: 24px !important; padding: 0; --cut: 16px; min-height: 240px } .next > div:first-child { padding: 32px; display: flex; flex-direction: column; justify-content: space-between; gap: 32px }
-.next b { display: block; font: 500 clamp(24px, 2.4vw, 34px)/1.1 var(--text); letter-spacing: -.03em; text-wrap: balance; margin-top: 8px } .next .cover { aspect-ratio: auto } @media (hover: hover) { .next:hover b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px } }
+/* ---------- the end of a post: its cover has the same columns as the one at the beginning ---------- */
+.state { margin-top: 64px !important } .state + .next, .state + .controls { margin-top: 32px }
+.next { --cut: 16px; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) calc((100% + var(--gap)) / 9 * 4 - var(--gap)); text-decoration: none } .next > div:first-child { padding: 32px; display: flex; flex-direction: column; justify-content: space-between; gap: 32px }
+.next b { font: 500 clamp(24px, 2.4vw, 34px)/1.1 var(--text); letter-spacing: -.03em; text-wrap: balance } @media (hover: hover) { .next:hover b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px } }
 
-.lost { display: grid; gap: 24px; justify-items: start; padding: 96px 0 0; min-height: 56vh; align-content: center } .lost svg { width: 96px; height: 96px; margin-bottom: 16px }
+/* ---------- a wrong address ---------- */
+.lost { height: 100%; display: grid; gap: 24px; justify-items: start; align-content: center; padding-block: 64px var(--part) } .lost svg { width: 96px; height: 96px; margin-bottom: 24px } .lost p { text-wrap: balance }
 
-.end { background: var(--ink); color: var(--paper); margin-top: 144px; padding: 64px 0 } .end .wrap { display: flex; flex-wrap: wrap; gap: 20px 40px; align-items: center } .end .logo { margin-right: auto } .end svg { height: 32px; width: auto } .end .chain { margin-left: 24px } .end a:not(.logo) { font-size: 17px; text-decoration: none } .end a:not(.logo):hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px }
+/* ---------- the last line of every page ---------- */
+.end { background: var(--ink); color: var(--paper); margin-top: var(--part); padding: 64px 0 } main:has(.lost) + .end { margin-top: 0 } .end .wrap { row-gap: 40px; align-items: center }
+.end .logo { grid-column: 1 / span 3; width: fit-content } .end svg { height: 32px; width: auto } .end .links { grid-column: 4 / span 6; display: flex; flex-wrap: wrap; gap: 16px 32px } .end .chain { grid-column: 10 / -1; justify-self: end }
+.end .links a { font-size: 17px; text-decoration: none } .end .links a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px }
 
-@media (max-width: 1100px) { .post { grid-template-columns: minmax(0, 760px); justify-content: center } .post > header { margin-inline: 0 } .post > header { grid-template-columns: minmax(0, 1fr) } .post .cover { max-width: 400px } .post > header .cover { order: -1; width: 100% } .series { position: static; order: 3; margin-top: 72px } .series ol { columns: 2 } }
+/* ---------- smaller windows ---------- */
+@media (max-width: 1000px) {
+  .intro h1, .intro p, .text { grid-column: 1 / -1 }
+  /* cards with the picture above the words: two next to each other, and the first one over both columns */
+  .parts { grid-template-columns: 1fr 1fr } .parts li { display: grid } .part { display: block; min-height: 0 } .part .cover { aspect-ratio: 3 / 2 } .part > div:last-child { grid-template-columns: 24px 1fr; column-gap: 20px; padding: 24px 24px 28px } .part .l-rail { font-size: 30px } .part > div > :not(.l-rail) { grid-column: 2 }
+  .parts li:first-child { grid-column: 1 / -1 } .parts li:first-child .part { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px } .parts li:first-child .cover { grid-column: 1; aspect-ratio: auto } .parts li:first-child .part > div:last-child { grid-column: 2 }
+  .post > header > div { grid-column: 1 / span 7 } .post > header > .cover { grid-column: 8 / -1; align-self: start } .series { grid-column: 1 / -1; position: static; order: 3; max-width: none; margin-top: var(--part) } .series ol { columns: 2; column-gap: var(--gap) } .series li { break-inside: avoid }
+  .next { grid-template-columns: minmax(0, 1fr) 40% } .end .logo { grid-column: 1 / span 6 } .end .chain { grid-column: 7 / -1 } .end .links { grid-area: 2 / 1 / auto / -1 }
+}
 @media (max-width: 760px) {
-  .wrap { width: calc(100% - 40px) } .wide { display: none } .intro { grid-template-columns: 1fr; padding: 48px 0 40px } .post { padding-top: 24px } .post > header { margin-bottom: 48px } .post > header p { font-size: 19px }
-  .part { grid-template-columns: 1fr } .part .cover { aspect-ratio: 3 / 2 } .part > div:last-child { padding: 24px 20px; grid-template-columns: 44px 1fr } .part .l-rail { font-size: 30px }
-  .text > p, .text > ul, .text > ol { font-size: 18px } .text h2 { font-size: 27px; margin-top: 52px } .text figure > .l-tile { padding: 20px 16px } .next { grid-template-columns: 1fr } .next .cover { min-height: 176px } .series ol { columns: 1 }
+  :root { --side: 20px; --gap: 16px } .wide { display: none } .skip { left: 20px }
+  .intro { padding: 48px 0 40px } .parts { grid-template-columns: 1fr } .parts li:first-child .part { display: block } .parts li:first-child .cover { aspect-ratio: 3 / 2 } .part > div:last-child { padding: 24px 20px 28px }
+  .post { padding-top: 24px } .post > header { row-gap: 40px; margin-bottom: 56px } .post > header > div, .post > header > .cover { grid-column: 1 / -1 } .post > header > .cover { order: -1 } .post > header p { font-size: 19px }
+  .text > p, .text > ul, .text > ol { font-size: 18px } .text h2 { font-size: 27px; margin-top: 52px } .text figure > .l-tile { padding: 20px 16px } .text figure { margin-block: 40px }
+  .next { grid-template-columns: 1fr } .next > div:first-child { padding: 24px 20px 28px } .next .cover { --cut: 0px } .series ol { columns: 1 }
+  .end .logo, .end .links, .end .chain { grid-column: 1 / -1; grid-row: auto; justify-self: start } .end .links { display: grid; grid-template-columns: 1fr 1fr; justify-self: stretch }
+  /* Three columns do not fit on a phone. The first cell stands above the two others. */
+  .three, .three tbody, .three thead { display: block } .three tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; padding: 14px 0; border-bottom: 2px solid var(--fog) } .three td, .three th, .l-table.three tr > :last-child { border: 0; padding: 0 } .three td:first-child, .three th:first-child { grid-column: 1 / -1; font-weight: 500 } .three tr:has(th) { border-bottom: 4px solid var(--ink) }
 }

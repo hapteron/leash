@@ -2,3 +2,4 @@
 .l-tabs, [data-copy], .stream .l-btn { display: none }
 .l-code pre[hidden] { display: block; border-top: 2px solid #24272c }
 l-payment .about { position: static; padding-bottom: 40px }
+.build .l-code pre { min-height: 0; padding-block: 28px }

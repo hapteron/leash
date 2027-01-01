@@ -1,12 +1,23 @@
 /* The page itself. Components are in leash.css. */
-.wrap { width: min(100% - 64px, 1376px); margin-inline: auto }
-section { padding-top: 144px }
-.head { display: grid; grid-template-columns: 7fr 5fr; gap: 24px 64px; align-items: end; margin-bottom: 48px }
-.head p { max-width: 54ch } main p { text-wrap: pretty }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px }
+
+/* ---------- the arrangement ---------- */
+/* Twelve columns with 32 px between them. Everything begins at one of their lines: 1, 4, 7 and 10, or 1, 5 and 9 where three things stand next to each other. Only the words of the first screen begin at 8.
+   --part is the space between two parts of the page, and also between the edge of a coloured field and the first and the last thing on it. It is measured from the letters: text-box cuts off the empty space of their lines. */
+:root { --part: clamp(80px, 8.9vw, 128px); --gap: 32px; --side: 32px }
+.wrap { width: min(100% - 2 * var(--side), 1376px); margin-inline: auto }
+.head, .lead, .words, .fine, .ask, .foot, .chain-data .wrap { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); align-items: start }
+section { padding-top: var(--part) } main p { text-wrap: pretty } .whole, .hero .l-link, main .l-link { white-space: nowrap }
+.l-display, .l-title { text-box: trim-both cap alphabetic; margin-left: -.03em } .l-title + p { margin-top: 24px }
+.head { row-gap: 32px; margin-bottom: 64px } .head > h2 { grid-column: 1 / span 6 } .head > :not(h2) { grid-column: 7 / -1; max-width: 33.2em; margin-top: 0 } .head > p { text-box: trim-both cap alphabetic } .head div > p:first-child { text-box: trim-start cap alphabetic }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px }
 .skip { position: absolute; left: 32px; top: -80px; z-index: 9 } .skip:focus { top: 12px }
+
+/* ---------- pictures ---------- */
 /* All pictures of the page are places on one field of blocks (src/world). Some of them go from one side of the screen to the other, and the words stand on the field. */
 .ground, .ground img { position: absolute; inset: 0; width: 100%; height: 100% } .ground { z-index: -1 } .ground img { object-fit: cover }
+/* The pictures of the costs, the uses and the example are 1.152 times as wide as the column of the page, so the things in them stand on its lines too. Words on a picture are placed with margins, because these are parts of the width of the picture. */
+.plane { position: relative; z-index: 0; width: calc(min(100% - 64px, 1376px) * 1.152); margin-left: 50%; translate: -50% 0; overflow: clip } .plane::after { content: ""; display: block; padding-top: var(--deep) }
+.plane .ground { z-index: -2 } .plane .ground img { inset: 0 0 auto; height: auto; margin-top: var(--up, 0) } .plane::before { content: ""; position: absolute; inset: 0; z-index: -1 }
 
 /* ---------- the first screen ---------- */
 /* --low: the words need this much at the bottom, and the letters of the picture stand above it. In the picture they end 628 units below its upper side. It shows 2000 units from left to right,
@@ -22,99 +33,104 @@ section { padding-top: 144px }
 .hero::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(rgb(255 255 255 / 0) calc(100% - var(--low) - 10px), rgb(255 255 255 / .9) calc(100% - var(--low) + 84px), #fff calc(100% - 60px)) }
 .hero > .wrap { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; pointer-events: none }
 .hero a { pointer-events: auto }
-.lead { display: grid; grid-template-columns: 7fr 5fr; gap: 32px 64px; align-items: end; margin-top: auto; padding-bottom: 36px }
-.lead h1 { max-width: 11em } .lead .actions { margin-top: 24px } .lead p:first-child { max-width: 50ch }
-.motion { position: absolute; z-index: 2; right: max(32px, 50% - 688px); top: 84px } .motion[hidden] { display: none }
+.lead { row-gap: 32px; margin-top: auto; padding-bottom: 48px } .lead h1 { grid-column: 1 / span 7 } .lead > div { grid-column: 8 / -1 } .lead p:first-child { max-width: 30.7em; font-size: clamp(16px, 1.25vw, 18px); text-box: trim-start cap alphabetic }
+.motion { position: absolute; z-index: 2; right: max(var(--side), 50% - 688px); top: 84px } .motion[hidden] { display: none }
 /* The logo of X Layer is never smaller than 162 x 40 px, and nothing is closer to it than 32 px. Smaller, there is only its icon for small sizes. */
-.chain { width: fit-content } .chain:focus-visible { outline-offset: 6px } .lead .chain { grid-column: 2 } .foot .chain { margin-top: 48px }
-.state { grid-area: 2 / 1; align-self: center; max-width: 62ch; font: 400 16px/1.45 var(--text) }
+.chain { width: fit-content } .chain:focus-visible { outline-offset: 6px } .lead .chain { grid-area: 2 / 8 / auto / -1 } .foot .chain { margin-top: 48px }
+.state { grid-area: 2 / 1 / auto / span 6; align-self: center; max-width: 38.1em; font: 400 16px/1.45 var(--text); text-box: trim-both cap alphabetic }
+#payment { padding-top: calc(var(--part) - 48px) }
 
-.try { padding: 32px 32px 32px }
-
-/* ---------- costs: a lime field with towers. Places of the towers in the picture come from src/world ---------- */
-.costs { position: relative; z-index: 0; background: #bcf147; margin-top: 144px; padding: 0 } .costs .l-link:hover { background: var(--ink); color: var(--paper); box-shadow: 0 0 0 4px var(--ink) }
-.costs .words { position: absolute; z-index: 1; left: 0; right: 0; top: 96px; padding-left: min(49%, 784px) } .costs .words p { margin-top: 20px; max-width: 58ch }
-.costs .field { position: relative; z-index: 0; max-width: 1600px; margin-inline: auto; aspect-ratio: 1440 / 860 } @media (min-width: 1601px) { .costs picture::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #bcf147, rgb(188 241 71 / 0) 8%, rgb(188 241 71 / 0) 92%, #bcf147) } } .costs .field picture { position: absolute; inset: 0; z-index: -1 } .costs .field img { width: 100%; height: 100% }
-.towers li { --i: 0; position: absolute; left: calc(11.63% + 13.68% * var(--i)); top: calc(46.2% + 6.72% * var(--i)); width: 12.9%; padding: 14px 12px 0 0 }
+/* ---------- costs: a lime field with towers. Their left sides are on the columns 1, 3, 5, 7, 9 and 11. The places of their lower corners come from src/world ---------- */
+.costs { position: relative; z-index: 0; background: #bcf147; margin-top: var(--part); padding: 0; overflow: clip } .costs .l-link:hover { background: var(--ink); color: var(--paper); box-shadow: 0 0 0 4px var(--ink) }
+.costs .words { position: absolute; z-index: 1; left: 0; right: 0; top: var(--part) } .costs .words > * { grid-column: 7 / -1; max-width: 35.6em }
+.costs .plane { --lift: 0px; --up: calc(var(--lift) - 13.89%); --deep: 42.48%; padding-bottom: calc(92px + var(--part)) }
+@media (min-width: 1586px) { .costs .plane::before { background: linear-gradient(90deg, #bcf147, rgb(188 241 71 / 0) 9%, rgb(188 241 71 / 0) 91%, #bcf147) } }
+.towers li { --i: 0; position: absolute; top: 0; left: calc(6.6% + 14.804% * var(--i)); margin-top: calc(var(--lift) + 24% + 3.695% * var(--i)); width: 13.6%; padding-top: 17px }
 .towers li:nth-child(2) { --i: 1 } .towers li:nth-child(3) { --i: 2 } .towers li:nth-child(4) { --i: 3 } .towers li:nth-child(5) { --i: 4 } .towers li:nth-child(6) { --i: 5 }
-.towers .unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } .towers b { display: block; font-size: 30px; margin-bottom: 8px } .towers span { display: block; font: 400 16px/1.3 var(--text); max-width: 19ch }
-.costs .fine { position: absolute; z-index: 1; left: 0; right: 0; bottom: 40px; pointer-events: none } .costs .fine p { max-width: 34%; pointer-events: auto } .costs .once { margin-bottom: 8px; font-size: 17px; line-height: 1.42 }
+.towers .unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) } .towers b { display: block; font-size: 30px; margin-bottom: 8px } .towers span { display: block; font: 400 16px/1.3 var(--text) }
+.costs .fine { position: absolute; z-index: 1; left: 0; right: 0; bottom: var(--part); pointer-events: none } .costs .fine p { grid-column: 1 / span 4; pointer-events: auto } .costs .once { margin-bottom: 12px; font-size: 17px; line-height: 1.42 } .costs .fine p:last-child { text-box: trim-end cap alphabetic }
 
 /* ---------- a million payments ---------- */
-.stream { background: var(--ink); color: var(--paper); padding: 0 0 112px; overflow: hidden }
+.stream { background: var(--ink); color: var(--paper); padding: 0 0 var(--part); overflow: hidden }
 /* The space is reserved, so that nothing moves when the picture arrives. */
 l-stream { display: block; aspect-ratio: 4; min-width: 1100px; background: #000 } .stream canvas, .stream l-stream img { width: 100%; max-width: none; height: auto }
-.stream .count { font-size: 200px; margin: 48px 0 56px; white-space: nowrap }
-.stream .head { margin: 0; align-items: start } .stream .head p + p { margin-top: 16px } .stream .dim { color: var(--ash) } .stream .l-btn { margin-top: 28px; --wipe: var(--paper); --on-wipe: var(--ink) }
+/* The number is as wide as the column of the page: it is 5.8 times as wide as its size, and a fifth of its line is empty. */
+.stream .wrap { container-type: inline-size } .stream .count { font-size: calc(100cqi / 5.8); line-height: .8; margin: 64px 0 max(64px, 6cqi); white-space: nowrap }
+.stream .head { margin: 0 } .stream .head p + p { margin-top: 16px } .stream .dim { color: var(--ash) } .stream .l-btn { margin-top: 24px; --wipe: var(--paper); --on-wipe: var(--ink) }
 
 /* ---------- what it was tried with: six places on one field ---------- */
-.uses { position: relative; padding: 0; overflow: clip } .uses > .wrap { position: absolute; z-index: 1; left: 0; right: 0; top: 112px } .uses .head { margin: 0 }
-/* The field is a little wider than the column of the page, so that the first words on it stand at the same edge as the heading. */
-.plane { position: relative; z-index: 0; width: calc(min(100% - 64px, 1376px) * 1.152); margin-left: 50%; translate: -50% 0; aspect-ratio: 1440 / 1130 } .plane .ground { z-index: -2 }
-.plane::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(#fff, rgb(255 255 255 / 0) 24%, rgb(255 255 255 / 0) 92%, #fff) } @media (min-width: 1586px) { .plane::before { background: linear-gradient(#fff, rgb(255 255 255 / 0) 24%, rgb(255 255 255 / 0) 92%, #fff), linear-gradient(90deg, #fff, rgb(255 255 255 / 0) 10%, rgb(255 255 255 / 0) 90%, #fff) } }
-.cases li { --x: 6.6%; --y: 43.6%; position: absolute; left: var(--x); top: var(--y); width: 26% } .cases picture { display: none }
-.cases li:nth-child(3n+2) { --x: 38.4% } .cases li:nth-child(3n) { --x: 67.2% } .cases li:nth-child(n+4) { --y: 83.6% }
-.cases li::before { content: ""; position: absolute; z-index: -1; inset: -28px -48px; background: radial-gradient(closest-side, rgb(255 255 255 / .92) 30%, rgb(255 255 255 / 0)) } .cases h3 { max-width: 17em; text-wrap: balance } .cases p { margin-top: 8px; max-width: 40ch; font-size: 17px; line-height: 1.42 }
+.uses { position: relative; padding: 0; overflow: clip } .uses > .wrap { position: absolute; z-index: 1; left: 0; right: 0; top: var(--part) } .uses .head { margin: 0 } .uses .head > p { grid-column: 9 / -1 }
+.uses .plane { --deep: 66.39%; padding-bottom: calc(75px + var(--part)) }
+.uses .plane::before { background: linear-gradient(#fff, rgb(255 255 255 / 0) 24%, rgb(255 255 255 / 0) 90%, #fff) } @media (min-width: 1586px) { .uses .plane::before { background: linear-gradient(#fff, rgb(255 255 255 / 0) 24%, rgb(255 255 255 / 0) 90%, #fff), linear-gradient(90deg, #fff, rgb(255 255 255 / 0) 10%, rgb(255 255 255 / 0) 90%, #fff) } }
+.cases li { --x: 6.6%; --y: 35.14%; position: absolute; top: -5px; left: var(--x); margin-top: var(--y); width: 27.59% } .cases picture { display: none }
+.cases li:nth-child(3n+2) { --x: 36.2% } .cases li:nth-child(3n) { --x: 65.81% } .cases li:nth-child(n+4) { --y: 66.39% }
+.cases li::before { content: ""; position: absolute; z-index: -1; inset: -28px -48px; background: radial-gradient(closest-side, rgb(255 255 255 / .92) 30%, rgb(255 255 255 / 0)) } .cases h3 { max-width: 17em; text-wrap: balance } .cases p { margin-top: 8px; max-width: 24.6em; font-size: 17px; line-height: 1.42 }
 
 /* ---------- for developers ---------- */
-.build { --agent: var(--orange); position: relative; z-index: 0; background: #f56b37; padding: 112px 0 } .build .words { max-width: 600px; margin-bottom: 40px } .build .words p { margin-top: 20px; max-width: 48ch }
-.build .pic { display: none } .build .window { width: 61% } .build .l-code pre { font-size: clamp(14px, 1.05vw, 15px) } .build .l-link:hover { background: var(--ink); color: var(--paper); box-shadow: 0 0 0 4px var(--ink) }
+.build { --agent: var(--orange); position: relative; z-index: 0; background: #f56b37; padding: var(--part) 0; overflow: clip } .build .words { margin-bottom: 40px } .build .words > * { grid-column: 1 / span 7; max-width: 29.5em } .build .words > h2 { max-width: 10em }
+.build .ground { left: 50%; right: auto; translate: -50% 0; width: calc(min(100% - 64px, 1376px) * 1.152) } @media (min-width: 1586px) { .build .ground::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #f56b37, rgb(245 107 55 / 0) 9%, rgb(245 107 55 / 0) 91%, #f56b37) } }
+.build .pic { display: none } .build .window { width: calc((100% + var(--gap)) / 12 * 7 - var(--gap)) } .build .l-code pre { font-size: clamp(14px, 1.05vw, 15px); min-height: calc(8lh + 56px) } .build .l-link:hover { background: var(--ink); color: var(--paper); box-shadow: 0 0 0 4px var(--ink) }
 .build .l-tabs { margin-bottom: 16px } .build .l-tabs [role=tab] { box-shadow: inset 0 -4px 0 rgb(0 0 0 / .22) } .build .l-tabs [role=tab][aria-selected=true] { box-shadow: inset 0 -4px 0 var(--ink) } @media (hover: hover) { .build .l-tabs [role=tab]:hover { background: rgb(0 0 0 / .1) } }
-.build .l-code pre { min-height: 280px }
 
 /* ---------- X Layer ---------- */
-.chain-data { background: var(--ink); color: var(--paper); padding: 96px 0 } .chain-data .wrap { display: grid; grid-template-columns: 4fr 8fr; gap: 32px } .chain-data h2 { margin: 48px 0 8px } .chain-data p { font-size: 17px; color: var(--mist); max-width: 30ch } .chain-data .l-btn { --fill: #24272c; --on: #fff }
-.chain-data dl { border-top: 4px solid var(--paper) } .chain-data dl div { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: center; gap: 4px 16px; min-height: 60px; border-bottom: 2px solid #24272c }
-.chain-data dt { font: 500 16px/1.3 var(--text) } .chain-data dd { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0 } .chain-data code { font: 400 16.5px/1.4 var(--code); word-spacing: 0; overflow-wrap: anywhere }
+.chain-data { background: var(--ink); color: var(--paper); padding: var(--part) 0 } .chain-data .wrap { row-gap: 48px } .chain-data .wrap > div { grid-column: 1 / span 3 } .chain-data h2 { margin: 48px 0 8px } .chain-data p { font-size: 17px; line-height: 1.45; color: var(--mist); max-width: 18.4em } .chain-data .l-btn { --fill: #24272c; --on: #fff }
+.chain-data dl { grid-column: 4 / -1; border-top: 4px solid var(--paper) } .chain-data dl div { position: relative; display: grid; grid-template-columns: calc((100% + 52px + var(--gap)) / 3) minmax(0, 1fr); align-items: center; min-height: 64px; padding-right: 52px; border-bottom: 2px solid #24272c } .chain-data dl .l-btn { position: absolute; right: 0; top: calc(50% - 18px) }
+.chain-data dt { font: 500 16px/1.3 var(--text) } .chain-data code { display: block; font: 400 16.5px/1.4 var(--code); word-spacing: 0; overflow-wrap: anywhere; text-wrap: balance }
 
-/* ---------- blog: the first part is large, because the series begins there ---------- */
-.strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 32px 16px } .strip li:first-child { grid-area: 1 / 1 / span 2 / span 2 }
-.strip a { display: grid; grid-template-rows: auto 1fr; gap: 14px; text-decoration: none; height: 100% }
-.cover { display: block; padding: 0; aspect-ratio: 4 / 3; background: var(--agent, var(--ink)) } .cover img { width: 100%; height: 100%; object-fit: cover }
-.strip b { font: 500 17px/1.28 var(--text); letter-spacing: -.01em; text-wrap: pretty } .strip .l-rail { display: block; font-size: 20px; margin-bottom: 8px } @media (hover: hover) { .strip a:hover b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px } }
-@media (min-width: 1001px) { .strip li:first-child b { font-size: 34px; line-height: 1.1; letter-spacing: -.03em; text-wrap: balance } .strip li:first-child .l-rail { font-size: 30px; margin: 6px 0 12px } }
+/* ---------- blog: the first part is higher than the others, because the series begins there ---------- */
+.strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(4, auto); column-gap: var(--gap) } .strip li, .strip a { display: grid; grid-row: span 2; grid-template-rows: subgrid; text-decoration: none }
+.strip li:first-child, .strip li:first-child a { grid-row: span 4 } .strip li:first-child .cover { grid-row: span 3; aspect-ratio: auto } @media (min-width: 1001px) { .strip li:nth-child(n+2):nth-child(-n+4) a { padding-bottom: 48px } }
+.cover { display: block; padding: 0; aspect-ratio: 4 / 3; background: var(--agent, var(--ink)) } .cover img { width: 100%; height: 100%; object-fit: cover } .strip li:first-child .cover img { position: absolute; inset: 0 }
+.strip b { padding-top: 16px; font: 500 17px/1.3 var(--text); letter-spacing: -.01em; text-wrap: pretty } .strip .l-rail { display: block; font-size: 20px; margin-bottom: 8px } @media (hover: hover) { .strip a:hover b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px } }
+@media (min-width: 1280px) { .strip li:first-child b { font-size: 24px; line-height: 1.17; letter-spacing: -.02em } }
 
 /* ---------- questions ---------- */
-.ask { display: grid; grid-template-columns: 4fr 8fr; gap: 32px } .answers { border-top: 4px solid var(--ink) } .answers details { border-bottom: 2px solid var(--fog) }
-.answers summary { display: flex; justify-content: space-between; align-items: center; gap: 24px; list-style: none; cursor: pointer; padding: 20px 0; font: var(--heading); font-size: 21px; letter-spacing: -.015em } .answers summary::-webkit-details-marker { display: none }
+.ask > h2 { grid-column: 1 / span 6 } .answers { grid-column: 7 / -1; border-top: 4px solid var(--ink) } .answers details { border-bottom: 2px solid var(--fog) }
+.answers summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; text-wrap: balance; list-style: none; cursor: pointer; padding: 20px 0; font: var(--heading); font-size: 21px; letter-spacing: -.015em } .answers summary::-webkit-details-marker { display: none }
 .answers summary::after { content: ""; flex: none; width: 18px; height: 18px; background: linear-gradient(var(--ink) 0 0) 50% 50% / 18px 4px no-repeat, linear-gradient(var(--ink) 0 0) 50% 50% / 4px 18px no-repeat } .answers details[open] summary::after { background: linear-gradient(var(--ink) 0 0) 50% 50% / 18px 4px no-repeat }
-.answers p { max-width: 66ch; padding: 0 48px 28px 0 } @media (hover: hover) { .answers summary:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px } }
+.answers p { max-width: 40.5em; padding: 0 42px 28px 0 } @media (hover: hover) { .answers summary:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px } }
 
 /* ---------- the last picture: the field at night ---------- */
-footer { position: relative; z-index: 0; background: var(--ink); color: var(--paper); margin-top: 160px; padding-bottom: 48px; overflow: hidden }
-.night { display: block; position: relative; width: 100%; max-height: 840px; aspect-ratio: 2 } .night img { width: 100%; height: 100%; object-fit: cover } .night::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / 0) 66%, #000) } .night + .wrap { position: relative; z-index: 1; margin-top: -40px }
-.foot { display: grid; grid-template-columns: 6fr 3fr 3fr; gap: 48px 32px; padding-bottom: 48px }
-.privacy { font-size: 17px } .privacy summary { width: fit-content; cursor: pointer; padding-block: 8px } .privacy p { color: var(--mist); max-width: 68ch; margin-top: 12px } .privacy a, .privacy summary:hover { text-decoration: underline; text-underline-offset: 4px }
-.foot li + li { margin-top: 12px } .foot a:not(.l-btn) { text-decoration: none; font-size: 17px } .foot a:not(.l-btn):hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px }
+footer { position: relative; z-index: 0; background: var(--ink); color: var(--paper); margin-top: var(--part); padding-bottom: 48px; overflow: hidden }
+.night { display: block; position: relative; width: 100%; max-height: 840px; aspect-ratio: 2 } .night img { width: 100%; height: 100%; object-fit: cover } .night::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / 0) 66%, #000) } .night + .wrap { position: relative; z-index: 1; margin-top: -32px }
+.foot { row-gap: 48px; padding-bottom: 48px } .foot > div { grid-column: 1 / span 6 } .foot ul { grid-column: span 3 } .foot .actions { margin-top: 32px }
+.privacy { font-size: 17px } .privacy summary { width: fit-content; cursor: pointer; padding-block: 8px } .privacy p { color: var(--mist); max-width: 41.8em; margin-top: 12px } .privacy a, .privacy summary:hover { text-decoration: underline; text-underline-offset: 4px }
+.foot li { line-height: 1.3 } .foot li + li { margin-top: 16px } .foot li:first-child { text-box: trim-start cap alphabetic } .foot a:not(.l-btn) { text-decoration: none; font-size: 17px } .foot a:not(.l-btn):hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px }
 .l-btn.dark { --fill: #24272c; --wipe: var(--paper); --on-wipe: var(--ink) }
 
-@media (max-width: 1380px) { .stream .count { font-size: 160px } }
-@media (max-width: 1279px) { /* the words stand above the towers */
-  .costs .words, .costs .fine { position: relative; inset: auto; padding-left: 0 } .costs .words { padding-top: 88px } .costs .words p { max-width: 64ch } .costs .field { aspect-ratio: 1440 / 1060; margin-top: -6% } .towers li { top: calc(46.9% + 5.45% * var(--i)) } .costs picture::after, .build .pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#bcf147, rgb(188 241 71 / 0) 12%, rgb(188 241 71 / 0) 92%, #bcf147) } .costs .fine { padding-bottom: 64px } .costs .fine p { max-width: 64ch }
+/* ---------- smaller windows ---------- */
+@media (max-width: 1279px) {
+  /* the words stand above the towers */
+  .costs .words, .costs .fine { position: relative; inset: auto } .costs .words { padding-top: var(--part) } .costs .words > *, .costs .fine p { grid-column: 1 / -1; max-width: 39.3em } .costs .fine { padding: 16px 0 var(--part) }
+  .costs .plane { --lift: 140px; margin-top: -140px; padding-bottom: 268px } .costs .plane::before { background: linear-gradient(#bcf147 30px, rgb(188 241 71 / 0) 150px, rgb(188 241 71 / 0) calc(100% - 90px), #bcf147) }
   .towers b { font-size: 20px } .towers span { font-size: 15px }
+  /* each place has its own picture */
+  .uses { padding-top: var(--part) } .uses > .wrap { position: static } .uses .plane { width: auto; margin: 0; padding: 0; translate: none } .uses .ground, .uses .plane::before, .uses .plane::after { display: none } .uses .head { margin-bottom: 40px } .uses .head > p { grid-column: 7 / -1 }
+  .cases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px var(--gap); width: min(100% - 2 * var(--side), 1376px); margin-inline: auto } .cases li { position: static; width: auto; margin: 0 } .cases li::before { display: none }
+  .cases picture { display: block; position: relative; aspect-ratio: 4 / 3; margin-bottom: 12px } .cases picture::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#fff, rgb(255 255 255 / 0) 16%, rgb(255 255 255 / 0) 86%, #fff), linear-gradient(90deg, #fff, rgb(255 255 255 / 0) 10%, rgb(255 255 255 / 0) 90%, #fff) } .cases img { width: 100%; height: 100% }
+  .build { margin-top: var(--part) } .build .l-code pre { padding-inline: 20px }
+  /* the table needs the whole width */
+  .chain-data .wrap > div { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) calc((100% + var(--gap)) / 3 * 2 - var(--gap)); column-gap: var(--gap); align-items: start } .chain-data img { grid-row: span 2; width: 216px; height: auto } .chain-data h2 { margin: 0 0 8px } .chain-data dl { grid-column: 1 / -1 } .chain-data dl div { grid-template-columns: calc((100% + 52px + var(--gap)) / 3) minmax(0, 1fr) } .chain-data code { font-size: 15px }
 }
-@media (max-width: 1199px) { /* each place has its own picture */
-  .uses { padding-top: 112px } .uses > .wrap { position: static } .plane { width: auto; margin: 0; translate: none; aspect-ratio: auto } .uses .ground, .plane::before { display: none } .uses .head { margin-bottom: 40px }
-  .cases { display: grid; grid-template-columns: 1fr 1fr; gap: 48px 16px; width: min(100% - 64px, 1376px); margin-inline: auto } .cases li { position: static; width: auto } .cases li::before { display: none } .cases picture { display: block; position: relative; aspect-ratio: 4 / 3; margin-bottom: 12px } .cases picture::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#fff, rgb(255 255 255 / 0) 16%, rgb(255 255 255 / 0) 86%, #fff), linear-gradient(90deg, #fff, rgb(255 255 255 / 0) 10%, rgb(255 255 255 / 0) 90%, #fff) } .cases img { width: 100%; height: 100% }
-  .build { margin-top: 112px } .build .ground { display: none } .build .words { position: relative; z-index: 1; max-width: none; margin-bottom: 0 } .build .pic { display: block; position: relative; margin: -3% calc(50% - 50vw) 0; aspect-ratio: 16 / 10 } .build .pic::after { background: linear-gradient(#f56b37, rgb(245 107 55 / 0) 16%, rgb(245 107 55 / 0) 88%, #f56b37) } .build .pic img { width: 100%; height: 100%; object-fit: cover } .build .window { position: relative; width: auto; margin-top: -4% }
+@media (max-width: 1199px) {
+  .build .ground { display: none } .build .words { position: relative; z-index: 1; margin-bottom: 0 } .build .words > *, .build .words > h2 { grid-column: 1 / -1; max-width: 29.5em } .build .pic { display: block; position: relative; margin: -3% calc(50% - 50vw) 0; aspect-ratio: 16 / 10 } .build .pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#f56b37, rgb(245 107 55 / 0) 16%, rgb(245 107 55 / 0) 88%, #f56b37) } .build .pic img { width: 100%; height: 100%; object-fit: cover } .build .window { position: relative; width: auto; margin-top: -2% }
 }
 @media (max-width: 1000px) {
-  .stream .count { font-size: 100px }
   /* The picture is above the text here, and --pic is the height of what can be seen of it. */
-  .hero { --h: 1000px; --pic: 54vw; height: auto; background: linear-gradient(#f4f7fd, #fff var(--pic)) } .hero > .wrap { height: auto } .lead { margin-top: calc(var(--pic) * .84 - 72px) }
+  .hero { --h: 1000px; --pic: 54vw; height: auto; background: linear-gradient(#f4f7fd, #fff var(--pic)) } .hero > .wrap { height: auto } .lead { margin-top: calc(var(--pic) * .84 - 64px) }
   .hero picture img { height: var(--pic); object-fit: cover; object-position: top } .hero canvas, .hero::before { height: var(--pic) } .hero::before { background: linear-gradient(rgb(255 255 255 / 0) 66%, #fff 98%) }
-  .head, .lead, .foot, .chain-data .wrap, .ask { grid-template-columns: 1fr } .lead .chain, .state { grid-area: auto }
-  .strip { grid-template-columns: repeat(7, 260px); overflow-x: auto; margin-inline: -32px; padding-inline: 32px; scroll-snap-type: x proximity; scroll-padding-left: 32px } .strip li { scroll-snap-align: start } .strip li:first-child { grid-area: auto }
+  .head > h2, .head > :not(h2), .uses .head > p, .lead h1, .lead > div, .ask > h2, .answers, .foot > div { grid-column: 1 / -1 } .lead p:first-child { font-size: 18px } .lead .chain, .state { grid-area: auto / 1 / auto / -1 } .ask { row-gap: 40px } .head { margin-bottom: 48px } .foot ul { grid-column: span 6 }
+  .cases { grid-template-columns: 1fr 1fr }
+  .strip { grid-template-columns: repeat(7, 260px); grid-template-rows: auto auto; column-gap: 16px; overflow-x: auto; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); scroll-snap-type: x proximity; scroll-padding-left: var(--side) } .strip li { scroll-snap-align: start } .strip li:first-child, .strip li:first-child a { grid-row: span 2 } .strip li:first-child .cover { grid-row: auto; aspect-ratio: 4 / 3 }
 }
 @media (max-width: 760px) {
-  .stream .count { font-size: 50px }
-  section { padding-top: 96px } .wrap, .cases { width: calc(100% - 40px) } .wide { display: none }
-  .head { margin-bottom: 32px } .motion { right: 20px } .lead { row-gap: 16px } .lead .chain { margin-top: 16px } .state { margin-top: 16px }
-  .try { padding: 20px } .costs { margin-top: 96px } footer { margin-top: 112px } .stream { padding-bottom: 80px }
-  .costs .words { padding-top: 64px } .costs .field { aspect-ratio: 780 / 2000; margin: -44px 0 -28px } .costs picture::after { background: linear-gradient(#bcf147, rgb(188 241 71 / 0) 7%, rgb(188 241 71 / 0) 94%, #bcf147) }
-  .towers li { left: 43%; top: calc(17.09% + 14.46% * var(--i)); translate: 0 -62%; width: auto; right: 16px; padding: 0 } .towers b { font-size: 30px } .towers span { font-size: 16px; max-width: 22ch }
-  .uses { padding-top: 88px } .cases { grid-template-columns: 1fr; gap: 24px } .cases picture { margin-inline: -20px } .cases picture::after { background: linear-gradient(#fff, rgb(255 255 255 / 0) 16%, rgb(255 255 255 / 0) 86%, #fff) }
-  .build { margin-top: 88px; padding: 72px 0 } .build .pic { aspect-ratio: 4 / 3 } .chain-data { padding: 72px 0 } .chain-data dl div { grid-template-columns: 1fr; padding: 12px 0 }
-  .strip { margin-inline: -20px; padding-inline: 20px; scroll-padding-left: 20px } .answers p { padding-right: 0 }
+  :root { --side: 20px; --gap: 16px } .wide { display: none } .skip { left: 20px }
+  .stream .count { margin: 48px 0 }
+  .costs .plane { --lift: 0px; --up: 0; --deep: 0; width: 100%; margin: -44px 0 -28px; padding: 0; translate: none; aspect-ratio: 780 / 2000 } .costs .plane::before { background: linear-gradient(#bcf147, rgb(188 241 71 / 0) 7%, rgb(188 241 71 / 0) 94%, #bcf147) } .costs .fine { padding-top: 0 }
+  .towers li { left: 43%; top: calc(17.09% + 14.46% * var(--i)); margin: 0; translate: 0 -62%; width: auto; right: 16px; padding: 0 } .towers b { font-size: 30px } .towers span { font-size: 16px; max-width: 13.5em }
+  .uses .head { margin-bottom: 24px } .cases { grid-template-columns: 1fr; gap: 24px } .cases picture { margin-inline: -20px } .cases picture::after { background: linear-gradient(#fff, rgb(255 255 255 / 0) 16%, rgb(255 255 255 / 0) 86%, #fff) }
+  .build .pic { aspect-ratio: 4 / 3 }
+  .chain-data .wrap > div { display: block } .chain-data h2 { margin-top: 40px } .chain-data .wrap { row-gap: 32px } .chain-data dl div { grid-template-columns: 1fr; gap: 6px; padding-block: 16px } .chain-data code { font-size: 16px }
+  .answers p { padding-right: 0 } .foot ul { grid-column: 1 / -1 } .foot ul + ul { margin-top: -32px } .foot ul + ul li:first-child { text-box: normal } /* one list on a phone */
 }
-@media (max-width: 559px) { .hero { --pic: 98vw } .hero picture img { width: 100% } .hero::before { background: linear-gradient(rgb(255 255 255 / 0) 76%, #fff 98%) } .night { aspect-ratio: 780 / 800 } .night + .wrap { margin-top: -24px } .l-code pre { padding: 64px 20px 24px } }
+@media (max-width: 559px) { .hero { --pic: 98vw } .hero picture img { width: 100% } .hero::before { background: linear-gradient(rgb(255 255 255 / 0) 76%, #fff 98%) } .night { aspect-ratio: 780 / 800 } .night + .wrap { margin-top: -24px } .build .l-code pre { padding: 64px 20px 24px; min-height: calc(8lh + 88px) } }

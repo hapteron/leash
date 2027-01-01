@@ -16,7 +16,9 @@
 <meta property="og:url" content="https://leash.hapteron.org/reference/">
 <meta property="og:image" content="https://leash.hapteron.org/logo/social.jpg">
 <link rel="icon" href="../logo/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/leash-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../leash.css">
+<link rel="stylesheet" href="../blog/blog.css">
 <link rel="stylesheet" href="reference.css">
 <script type="application/ld+json">
 {
@@ -33,58 +35,54 @@
 </script>
 </head>
 <body>
-<nav class="l-nav" aria-label="Main">
-  <a class="logo" href="../" aria-label="LEASH home"><img src="../logo/leash.svg" alt="LEASH" width="120" height="24"></a>
-  <a href="index.md">Markdown</a>
-  <a class="l-btn small" href="https://github.com/hapteron/leash">GitHub</a>
-</nav>
-<main>
+<a class="skip l-btn" href="#main">Skip to the content</a>
+<div class="wrap"><nav class="l-nav" aria-label="Main">
+  <a class="logo" href="../" aria-label="LEASH, start page"><svg viewBox="0 0 40 8" role="img" aria-label="LEASH" shape-rendering="crispEdges" height="24"><path fill="currentColor" d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3ZM9 0L16 0L16 2L11 2L11 3L16 3L16 5L11 5L11 6L16 6L16 8L9 8ZM17 0L24 0L24 8L22 8L22 5L19 5L19 8L17 8ZM19 2L19 3L22 3L22 2ZM25 0L32 0L32 2L27 2L27 3L32 3L32 8L25 8L25 6L30 6L30 5L25 5ZM33 0L35 0L35 3L38 3L38 0L40 0L40 8L38 8L38 5L35 5L35 8L33 8Z"/><path fill="currentColor" d="M6 0H8V2H6Z"/></svg></a>
+  <a class="wide" href="../#payment">How it works</a><a class="wide" href="../#costs">Costs</a><a class="wide" href="./" aria-current="page">Test results</a><a href="../blog/">Blog</a>
+  <a class="l-btn small wide" href="https://github.com/hapteron/leash">View on GitHub</a>
+</nav></div>
+<main class="wrap" id="main">
 <article>
+<div class="post">
 <header>
-  <img class="chain" src="../logo/x-layer-black.svg" alt="X Layer" width="162" height="40">
-  <p class="l-small">X Layer testnet · Chain ID 1952 · December 2026</p>
-  <h1 class="l-title">LEASH testnet results, spending limits and gas costs</h1>
+  <div><h1>LEASH testnet results, spending limits and gas costs</h1>
+  <p class="l-small l-quiet">X Layer testnet, chain ID 1952, December 2026</p></div>
+  <div class="l-tile ink cover"><img src="../logo/x-layer-white.svg" alt="X Layer" width="243" height="60"></div>
+</header>
+<nav class="series" aria-label="On this page"><h2>On this page</h2><ol><li><a href="#limits">Limits</a></li><li><a href="#x402">Payments for x402</a></li><li><a href="#gas">Gas</a></li><li><a href="#stream">One million payments</a></li><li><a href="#scope">Proofs and tests</a></li></ol></nav>
+<div class="text">
   <p>LEASH is a set of smart contracts and a TypeScript SDK for giving AI agents spending limits. The vault that holds the tokens checks every payment against the agent’s budget and the budgets above it.</p>
   <p class="l-note">LEASH has run on the X Layer testnet with test tokens. It has no mainnet deployment or independent audit. The examples below use test funds or simulated amounts.</p>
-</header>
-<section id="limits">
-  <h2>Why can a vault refuse $6 when the agent has $6 left?</h2>
+<h2 id="limits">Why can a vault refuse $6 when the agent has $6 left?</h2>
   <p>In the <a href="../#budgets">payment demo</a>, Buyer 2 has spent $4 of its $10 daily limit. Its team, Purchasing, has spent $9 of $14. A $6 payment would take the team to $15, so the vault refuses it. A $5 payment fits both limits.</p>
   <p>The contract counts spending over a configured period, such as a day. The agent and its parents also have to be active, the payee must be allowed, and the vault needs enough free funds. The <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#budgets">budget rules</a> explain how a guaranteed share affects the amount available.</p>
-</section>
-<section id="x402">
-  <h2>Which tokens worked for one-time x402 payments?</h2>
+<h2 id="x402">Which tokens worked for one-time x402 payments?</h2>
   <p>On the X Layer testnet, a shop could collect a reserved payment in test USDT and test USDC. Test USDG did not accept the vault’s contract signature. These results apply to the specific test contracts used in December 2026.</p>
   <p>The token needs to support EIP-3009 transfers and ERC-1271 contract signatures. A payment service collecting for a shop must also accept contract signatures. The team has not tested a third-party x402 collection service. See the <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#on-the-testnet">testnet report</a> and the <a href="https://github.com/hapteron/leash/blob/main/sdk/README.md#one-time-payments-for-x402">x402 SDK example</a>.</p>
-</section>
-<section id="gas">
-  <h2>How much gas did a payment use?</h2>
+<h2 id="gas">How much gas did a payment use?</h2>
   <p>One ML-DSA-65 payment used 159,030 gas on the local development chain and 159,750 gas on the X Layer testnet. Gas measures work. The fee in tokens also depends on the gas price.</p>
-  <table class="l-table">
-    <thead><tr><th scope="col">Operation</th><th scope="col">Environment</th><th scope="col" class="n">Gas</th></tr></thead>
+  <div class="scroll" tabindex="0" role="region" aria-label="Table"><table class="l-table three" role="table">
+    <thead><tr role="row"><th role="columnheader" scope="col">Operation</th><th role="columnheader" scope="col">Environment</th><th role="columnheader" scope="col" class="n">Gas</th></tr></thead>
     <tbody>
-      <tr><td>One ML-DSA-65 payment, one level below the owner</td><td>Local</td><td class="n">159,030</td></tr>
-      <tr><td>One ML-DSA-65 payment</td><td>X Layer testnet</td><td class="n">159,750</td></tr>
-      <tr><td>50 payments sharing one key and one signature</td><td>Local</td><td class="n">1,036,792 total</td></tr>
-      <tr><td>Collect a one-time payment in test USDT</td><td>X Layer testnet</td><td class="n">90,971</td></tr>
-      <tr><td>Collect a one-time payment in test USDC</td><td>X Layer testnet</td><td class="n">94,958</td></tr>
+      <tr role="row"><td role="cell">One ML-DSA-65 payment, one level below the owner</td><td role="cell">Local</td><td role="cell" class="n">159,030</td></tr>
+      <tr role="row"><td role="cell">One ML-DSA-65 payment</td><td role="cell">X Layer testnet</td><td role="cell" class="n">159,750</td></tr>
+      <tr role="row"><td role="cell">50 payments sharing one key and one signature</td><td role="cell">Local</td><td role="cell" class="n">1,036,792 total</td></tr>
+      <tr role="row"><td role="cell">Collect a one-time payment in test USDT</td><td role="cell">X Layer testnet</td><td role="cell" class="n">90,971</td></tr>
+      <tr role="row"><td role="cell">Collect a one-time payment in test USDC</td><td role="cell">X Layer testnet</td><td role="cell" class="n">94,958</td></tr>
     </tbody>
-  </table>
+  </table></div>
   <p>The local benchmark uses whole transactions with real signatures. To reproduce it, follow the <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/CONTRIBUTING.md">build instructions</a> and run <code>npm run gas</code>. Compare the <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#gas-costs">local measurements</a> with the <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#on-the-testnet">testnet measurements</a>.</p>
-</section>
-<section id="stream">
-  <h2>What does one million payments mean?</h2>
+<h2 id="stream">What does one million payments mean?</h2>
   <p>In the local benchmark, a buyer reserved funds for 1,048,576 units of service from a single seller. The buyer paid for each unit off chain. The seller could then claim the total in one transaction.</p>
   <p>Reserving the stream used 209,175 gas and claiming it used 73,490. That comes to about 0.27 gas per unit for a fully used stream. There were two on-chain transactions. This measures the cost per unit. The experiment did not measure throughput.</p>
   <p>Read the <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#gas-costs">benchmark table</a> and the <a href="https://github.com/hapteron/leash/blob/main/sdk/README.md#streams-of-small-payments">stream example</a>.</p>
-</section>
-<section id="scope">
-  <h2>What did the proofs and tests cover?</h2>
+<h2 id="scope">What did the proofs and tests cover?</h2>
   <p>The Lean proofs cover a model of budgets, reservations and stops. The team tested the Solidity implementation against the model. An agent can still pay for the wrong thing within its budget, and a token issuer can still freeze funds.</p>
   <p>See <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/lean/README.md#what-is-different-in-the-contract">how the model differs from the contract</a> and <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#what-is-not-guaranteed">what the contract cannot guarantee</a>.</p>
-</section>
+</div>
+</div>
 </article>
 </main>
-<footer><a href="../">LEASH home</a><a href="../#privacy">Privacy</a><a href="../llms.txt">Documentation index</a></footer>
+<footer class="end"><div class="wrap"><a class="logo" href="../" aria-label="LEASH, start page"><svg viewBox="0 0 40 8" role="img" aria-label="LEASH" shape-rendering="crispEdges" height="24"><path fill="currentColor" d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3ZM9 0L16 0L16 2L11 2L11 3L16 3L16 5L11 5L11 6L16 6L16 8L9 8ZM17 0L24 0L24 8L22 8L22 5L19 5L19 8L17 8ZM19 2L19 3L22 3L22 2ZM25 0L32 0L32 2L27 2L27 3L32 3L32 8L25 8L25 6L30 6L30 5L25 5ZM33 0L35 0L35 3L38 3L38 0L40 0L40 8L38 8L38 5L35 5L35 8L33 8Z"/><path fill="currentColor" d="M6 0H8V2H6Z"/></svg></a><div class="links"><a href="../">Start page</a><a href="../blog/">Blog</a><a href="https://github.com/hapteron/leash">GitHub</a><a href="index.md">This page as Markdown</a><a href="../llms.txt">Documentation index</a><a href="../#privacy">Privacy</a></div><img class="chain" src="../logo/x-layer-white.svg" alt="X Layer" width="162" height="40"></div></footer>
 </body>
 </html>

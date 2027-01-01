@@ -414,9 +414,9 @@
       this.plan = { at, shop }
       for (const n of Object.values(this.nodes)) if (n.up) n.limit = Math.max(n.cells.length, 1, Math.min(20, n.limit))
       const a = (this.amount = Math.max(1, Math.min(MOST, this.amount))), built = this.built ?? a, path = this.path(), limits = path.map((id) => this.nodes[id]), color = limits[0].color, y = -this.pos - this.push
-      const s = this.scene.view(wide ? Math.round(ox + (right - back + 3.6) * u) : W, H, u, ox, oy), form = wide ? 'wide' : 'phone'; s.clear()
+      const room = Math.min(2.1 * u, 32), s = this.scene.view(wide ? Math.round(ox + (right - back) * u + room) : W, H, u, ox, oy), form = wide ? 'wide' : 'phone'; s.clear()
       this.dress(form); const art = this.art?.[form]?.stage ? this.art[form] : null; s.parts = art?.parts
-      this.place.style.width = s.w + 'px'; this.place.style.marginLeft = wide ? Math.round(W - s.w - Math.max(0, W - s.w - 440) * 0.18) + 'px' : ''
+      this.place.style.width = s.w + 'px'; this.place.style.marginLeft = wide ? Math.round(W - s.w + room) + 'px' : '' // the right corner of the plate is at the right side of the page, and its shadow goes a little further
       // X Layer carries the contract, and the contract is the way with the gates
       const base = { x: -4.6, y: back, z: -2.2, w: right + 4.6, d: front - back, h: 1.3, c: 'ink' }, lane = [-2.5, shop - 1.2, 8, 8 - shop]
       if (art) { const [a, b, c, d] = STAGE[form]; s.g.drawImage(art.stage, ox + a * u, oy + b * u, (c - a) * u, (d - b) * u) } else { s.shadows([base], -2.2); s.box(base) }
@@ -439,7 +439,7 @@
         if (this.rise[i] > 0.6) tag(s.at(1.5, at[i] + 0.65)[0], s.at(-1.35, at[i], n.limit * COIN + 1.3)[1], '<b>' + n.name + '</b><span>' + (low ? '<i>' + sign.no + (n.stopped ? 'stopped' : '$' + (a - free) + ' too much') + '</i>' : busy && this.passed > i ? '<i class="ok">' + sign.yes + 'fits</i>' : n.stopped ? 'stopped' : '$' + free + ' left') + '</span>', wide ? '' : 'near')
       })
       const [mx, my] = s.at(0, y, built * COIN), step = COIN * u // the highest corner of the coins
-      if (!this.gone && built && !this.pos) tag(busy ? mx : mx - 28, busy ? my : my - 7, '<b class="l-rail">$' + built + '</b>', (busy ? 'sum' : 'sum side') + (W < 360 || (W < 480 && built > 9) ? ' small' : ''))
+      if (!this.gone && built && !this.pos) tag(busy ? mx : mx - (W < 480 ? 23 : 28), busy ? my : my - 7, '<b class="l-rail">$' + built + '</b>', (busy ? 'sum' : 'sum side') + (W < 360 || (W < 480 && built > 9) ? ' small' : ''))
       tag(s.at(1.5, shop + 1.7)[0] + (W < 440 ? 10 : 0), s.at(-2.4, shop - 0.4, 6.1)[1], '<b>Shop</b><span>' + (this.got ? 'got $' + this.got : 'not paid yet') + '</span>')
       this.label(tags)
       const r = this.range; r.value = a; r.disabled = !!busy; r.setAttribute('aria-valuetext', '$' + a + '. ' + this.why())
@@ -448,7 +448,7 @@
 
       const team = limits[1], [one, two, three, four] = this.steps, $ = (e, q) => e.querySelector(q)
       $(one, 'b').textContent = team.name; $(one, 'output').textContent = '$' + team.limit; $(two, 'output').textContent = '$' + a
-      $(one, '[data-act]').disabled = !!team.stopped; $(one, '[data-act]').textContent = team.stopped ? 'Stopped' : 'Stop'; $(one, '[data-act]').setAttribute('aria-label', team.stopped ? team.name + ' was stopped' : 'Stop ' + team.name)
+      $(one, '[data-act]').disabled = !!team.stopped; $(one, '[data-act]').setAttribute('aria-label', team.stopped ? team.name + ' was stopped' : 'Stop ' + team.name)
       $(three, 'p').textContent = this.said?.[0] ?? this.why(); $(three, '[data-act]').textContent = 'Pay $' + a
       $(four, 'p').textContent = this.said?.[1] ?? this.texts[3]
       $(four, '[data-act=again]').hidden = !Object.values(this.nodes).some((n) => n.stopped)

@@ -2,7 +2,7 @@
 
 [Read on the LEASH website](https://leash.hapteron.org/reference/)
 
-X Layer testnet · Chain ID 1952 · December 2026
+X Layer testnet, chain ID 1952, December 2026
 
 LEASH is a set of smart contracts and a TypeScript SDK for giving AI agents spending limits. The vault that holds the tokens checks every payment against the agent’s budget and the budgets above it.
 

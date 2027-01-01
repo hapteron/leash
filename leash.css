@@ -6,6 +6,9 @@
 @font-face { font-family: "Leash Text"; src: url("fonts/leash-text.woff2") format("woff2"); font-weight: 400 500; font-display: swap }
 @font-face { font-family: "Leash Text"; src: url("fonts/leash-text-digits.woff2") format("woff2"); font-weight: 400 500; font-display: swap; unicode-range: U+30-39, U+49 }
 @font-face { font-family: "Leash Text"; src: url("fonts/leash-text-more.woff2") format("woff2"); font-weight: 400 500; font-display: swap; unicode-range: U+A1-A2, U+A4-A8, U+AA-B6, U+B8-D6, U+D8-FF }
+/* Until Leash Text arrives, a font of the computer takes its place. It is scaled to the same width and height, so the lines break at the same words and nothing moves. */
+@font-face { font-family: "Leash Text Before"; src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Roboto"); font-weight: 400; size-adjust: 100.7%; ascent-override: 108.2%; descent-override: 31.8%; line-gap-override: 0% }
+@font-face { font-family: "Leash Text Before"; src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Roboto"); font-weight: 500; size-adjust: 104.9%; ascent-override: 103.9%; descent-override: 30.5%; line-gap-override: 0% }
 @font-face { font-family: "Departure Mono"; src: url("fonts/departure-mono.woff2") format("woff2"); font-display: swap }
 
 :root {
@@ -30,7 +33,7 @@
   --blue-free: #dae1ff;
   --pink-free: #ffe6f2;
 
-  --text: "Leash Text", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", system-ui, sans-serif;
+  --text: "Leash Text", "Leash Text Before", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", system-ui, sans-serif;
   --rail: "Leash Rail", "Leash Text", "PingFang SC", sans-serif;
   --code: "Departure Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
@@ -102,7 +105,7 @@ a { color: inherit } b, strong { font-weight: 500 }
 .l-tile .l-btn.quiet, .l-field .l-btn.quiet { --fill: var(--paper) }
 .l-btn.agent { --fill: var(--agent, var(--lime)); --on: var(--ink); --wipe: var(--ink); --on-wipe: var(--paper) }
 .l-btn.small { min-height: 36px; padding: 0 14px; font-size: 15px }
-.l-btn.icon { width: 48px; padding: 0 } .l-btn.icon.small { width: 36px }
+.l-btn.icon { flex: none; width: 48px; padding: 0 } .l-btn.icon.small { width: 36px }
 .l-btn:disabled, .l-btn[aria-disabled=true] { --fill: var(--fog); --on: #6f7682; cursor: not-allowed }
 .l-btn[aria-busy=true] { cursor: progress }
 .l-btn[aria-busy=true]::after { content: ""; width: 20px; height: 8px; background: linear-gradient(currentColor 0 0) 0 / 8px 8px no-repeat; animation: l-busy .6s steps(3, jump-none) infinite }
@@ -213,26 +216,27 @@ l-tree[tall] p { font-size: 13px } l-tree[tall] p b { font-size: 13px } l-tree[t
 .tags i { font-style: normal; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; background: var(--ink); color: var(--paper) } .tags i.ok { background: var(--agent); color: var(--ink) } .tags i svg { width: 9px; height: 9px; fill: currentColor; shape-rendering: crispEdges }
 
 /* How a payment is made: a picture with gates, and four steps with their controls */
-l-payment { display: block }
+l-payment { display: block; container-type: inline-size }
 l-payment .stage { position: relative }
-l-payment .about { position: relative; z-index: 1; max-width: 480px; pointer-events: none } l-payment .about p { margin-top: 16px; max-width: 40ch }
+l-payment .about { position: relative; z-index: 1; max-width: 480px; pointer-events: none } l-payment .about p { margin-top: 24px; max-width: 24.6em }
 l-payment .drag { appearance: none; position: absolute; width: 40px; margin: 0; padding: 0; background: linear-gradient(var(--ash) 0 0) 50% 0 / 2px var(--above, 0) no-repeat; writing-mode: vertical-lr; direction: rtl; cursor: grab; touch-action: none }
 l-payment .drag:active { cursor: grabbing } l-payment .drag:disabled { visibility: hidden } l-payment .drag:focus-visible { outline: 0 }
 l-payment .drag::-webkit-slider-thumb { appearance: none; width: 40px; height: 40px; border: 0; background: linear-gradient(var(--grip, #fff) 0 0) 19px 8px / 2px 2px no-repeat, linear-gradient(var(--grip, #fff) 0 0) 17px 10px / 6px 2px no-repeat, linear-gradient(var(--grip, #fff) 0 0) 15px 12px / 10px 2px no-repeat, linear-gradient(var(--grip, #fff) 0 0) 19px 30px / 2px 2px no-repeat, linear-gradient(var(--grip, #fff) 0 0) 17px 28px / 6px 2px no-repeat, linear-gradient(var(--grip, #fff) 0 0) 15px 26px / 10px 2px no-repeat, var(--ink); clip-path: polygon(4px 0, 36px 0, 36px 4px, 40px 4px, 40px 36px, 36px 36px, 36px 40px, 4px 40px, 4px 36px, 0 36px, 0 4px, 4px 4px) }
 l-payment .drag::-moz-range-thumb { width: 40px; height: 40px; border: 0; border-radius: 0; background: linear-gradient(#fff 0 0) 15px 12px / 10px 2px no-repeat, linear-gradient(#fff 0 0) 15px 26px / 10px 2px no-repeat, var(--ink) }
 l-payment .drag:focus-visible::-webkit-slider-thumb { --grip: #000; background-color: var(--agent) } l-payment .drag:focus-visible::-moz-range-thumb { outline: 3px solid var(--agent) }
 l-payment .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; margin-top: 24px }
-l-payment .steps li { display: flex; flex-direction: column; border-top: 4px solid var(--fog); padding-top: 20px; min-width: 0 }
+l-payment .steps li { display: flex; flex-direction: column; container-type: inline-size; border-top: 4px solid var(--fog); padding-top: 20px; min-width: 0 }
 l-payment .steps li[aria-current] { border-color: var(--ink) }
-l-payment .steps h3 { display: flex; align-items: baseline; gap: 12px; font-size: 21px } l-payment .steps .l-rail { font-size: 20px } l-payment .steps li > p { font-size: 17px; line-height: 1.42; margin-top: 8px; color: var(--slate) } l-payment .steps li:nth-child(3) > p { color: var(--ink) }
+l-payment .steps .l-heading { display: flex; align-items: baseline; gap: 12px; font-size: 21px } l-payment .steps .l-rail { font-size: 20px; min-width: 16px } l-payment .steps li > p { font-size: 17px; line-height: 1.42; margin-top: 8px; color: var(--slate) } l-payment .steps li:nth-child(3) > p { color: var(--ink) }
 l-payment .do { display: flex; gap: 8px; margin-top: auto; padding-top: 16px } l-payment .do [hidden] { display: none }
 l-payment .do .l-btn:disabled { --fill: var(--mist); background-color: var(--mist) }
-l-payment .count { flex: 1; min-width: 0; gap: 2px; padding: 0 6px 0 14px } l-payment .count .l-btn.quiet { --fill: var(--paper) } l-payment .count b { flex: 1; font-weight: 500 } l-payment output { min-width: 40px; text-align: center; font: 500 20px/1.1 var(--text) }
-l-payment .count select { appearance: none; flex: 1; min-height: 44px; border: 0; outline: 0; cursor: pointer; font: 500 17px/1 var(--text); padding: 0 20px 0 22px; background: linear-gradient(var(--agent) 0 0) 0 50% / 12px 12px no-repeat, linear-gradient(var(--ink) 0 0) calc(100% - 4px) calc(50% - 2px) / 10px 2px no-repeat, linear-gradient(var(--ink) 0 0) calc(100% - 6px) 50% / 6px 2px no-repeat, linear-gradient(var(--ink) 0 0) calc(100% - 8px) calc(50% + 2px) / 2px 2px no-repeat }
+l-payment .do [data-act=stop] { padding: 0 16px } l-payment .count { flex: 1; min-width: 0; gap: 2px; padding: 0 6px 0 14px } l-payment .count .l-btn.quiet { --fill: var(--paper) } l-payment .count > :first-child { flex: 1; margin-right: 8px; font-weight: 500 } l-payment output { min-width: 40px; text-align: center; font: 500 20px/1.1 var(--text) }
+@container (max-width: 311px) { l-payment .do { gap: 6px } l-payment .do [data-act=stop] { padding: 0 13px } l-payment .count { padding: 0 5px 0 12px } l-payment .count > b:first-child { margin-right: 6px; font-size: 15px } l-payment .count .l-btn.icon { width: 32px } l-payment output { min-width: 36px; font-size: 18px } } /* a narrow column: everything is a little smaller, and nothing is squeezed */
+l-payment .count select { appearance: none; min-width: 0; min-height: 44px; border: 0; outline: 0; cursor: pointer; font: 500 17px/1 var(--text); padding: 0 20px 0 22px; background: linear-gradient(var(--agent) 0 0) 0 50% / 12px 12px no-repeat, linear-gradient(var(--ink) 0 0) calc(100% - 4px) calc(50% - 2px) / 10px 2px no-repeat, linear-gradient(var(--ink) 0 0) calc(100% - 6px) 50% / 6px 2px no-repeat, linear-gradient(var(--ink) 0 0) calc(100% - 8px) calc(50% + 2px) / 2px 2px no-repeat }
 l-payment .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 @media (min-width: 1064px) { l-payment .about { position: absolute; left: 0; top: 0 } }
-@media (max-width: 1340px) { l-payment .steps { column-gap: 20px } } @media (max-width: 1279px) { l-payment .steps { grid-template-columns: 1fr 1fr; gap: 40px 32px } }
-@media (max-width: 700px) { l-payment { margin-inline: -20px } l-payment .stage { display: contents } l-payment .about { padding: 0 20px } l-payment .scene { position: sticky; top: 0; z-index: 2; background: var(--paper) } l-payment .steps { grid-template-columns: 1fr; gap: 0; margin: 0; padding-inline: 20px } l-payment .steps li { padding: 20px 0 28px } .tags p { font-size: 13px; line-height: 16px } .tags b { font-size: 14px; line-height: 17px } .tags .sum b { font-size: 30px } .tags .small b { font-size: 20px } .tags i { padding: 2px 5px; gap: 4px } }
+@container (max-width: 1215px) { l-payment .steps { grid-template-columns: 1fr 1fr; gap: 40px 32px } } /* with less than 280 px for a step, its controls would be squeezed */
+@media (max-width: 700px) { l-payment { margin-inline: -20px } l-payment .stage { display: contents } l-payment .about { padding: 0 20px } l-payment .scene { position: sticky; top: 0; z-index: 2; background: var(--paper) } l-payment .steps { grid-template-columns: 1fr; gap: 0; margin: 20px 0 0; padding-inline: 20px } l-payment .steps li { padding: 20px 0 28px } l-payment .steps li:last-child { padding-bottom: 0 } .tags p { font-size: 13px; line-height: 16px } .tags b { font-size: 14px; line-height: 17px } .tags .sum b { font-size: 30px } .tags .small b { font-size: 20px } .tags i { padding: 2px 5px; gap: 4px } }
 @media (max-width: 380px) { .tags .near { padding-bottom: 4px } } @media (max-width: 340px) { .tags p { font-size: 12px; line-height: 14px } .tags b { font-size: 13px; line-height: 15px } .tags i { padding: 1px 4px } }
 
 /* Arrangement */
@@ -245,9 +249,10 @@ l-payment .heard { position: absolute; width: 1px; height: 1px; overflow: hidden
 
 /* Navigation */
 .l-nav { display: flex; align-items: center; gap: 32px; min-height: 72px }
-.l-nav .logo { display: block; margin-right: auto } .l-nav .logo svg { height: 24px; width: auto }
+.l-nav .logo { display: block; flex: none; margin-right: auto } .l-nav .logo svg { height: 24px; width: auto }
 .l-nav a:not(.l-btn, .logo) { font: 500 16px/1 var(--text); text-decoration: none; padding: 12px 0 }
 @media (hover: hover) { .l-nav a:not(.l-btn, .logo):hover { box-shadow: inset 0 -4px 0 var(--lime) } }
+@media (max-width: 760px) { .l-nav { gap: 20px } } @media (max-width: 389px) { .l-nav { gap: 12px } } @media (max-width: 359px) { .l-nav .l-btn { display: none } }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto }
