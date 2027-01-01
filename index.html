@@ -189,19 +189,6 @@ sh hapteron/bindings/build.sh
   </dl>
 </section>
 
-<section class="wrap" id="risks">
-  <div class="head"><h2 class="l-title">What can still go wrong</h2><p>The contract limits how much can be lost. It does not prevent every loss.</p></div>
-  <table class="l-table risks"><thead><tr><th scope="col">What happens</th><th scope="col">What can be lost</th><th scope="col">What to do</th></tr></thead>
-  <tbody><tr><th scope="row">The key of an agent is stolen</th><td data-is="Can be lost">Up to its limit on each day, until it is stopped</td><td data-is="What to do">Stop the agent, with the key of the owner or with the stop secret of the agent</td></tr>
-  <tr><th scope="row">The key of the owner is stolen</th><td data-is="Can be lost">All money that is not reserved for a payee</td><td data-is="What to do">Use the emergency secret at once. It sends the money to an address that was fixed at the beginning. Whoever is first gets the money</td></tr>
-  <tr><th scope="row">The key of the owner is lost</th><td data-is="Can be lost">Nothing at first, and agents go on. But nobody can change limits or withdraw</td><td data-is="What to do">Use the emergency secret</td></tr>
-  <tr><th scope="row">An agent buys something useless</th><td data-is="Can be lost">What it paid, within its limits</td><td data-is="What to do">Give it a list of payees, or a lower limit</td></tr>
-  <tr><th scope="row">An agent pays just before and just after midnight UTC</th><td data-is="Can be lost">Two daily limits within seconds</td><td data-is="What to do">Choose the limit with this in mind</td></tr>
-  <tr><th scope="row">The issuer of the stablecoin freezes the vault</th><td data-is="Can be lost">All money in the vault</td><td data-is="What to do">Nothing in LEASH helps</td></tr>
-  <tr><th scope="row">X Layer switches off its check of post-quantum signatures</th><td data-is="Can be lost">Nothing, but agents with such keys cannot pay, and the owner cannot withdraw</td><td data-is="What to do">The stop secrets and the emergency secret still work</td></tr></tbody></table>
-  <p class="more"><a class="l-link" href="https://github.com/hapteron/leash/blob/main/contracts/README.md#what-is-not-guaranteed">See everything that is not guaranteed</a></p>
-</section>
-
 <section class="wrap" id="blog">
 <!-- blog: written by blog/build.py -->
 <div class="head"><h2 class="l-title">Read it from the beginning</h2><p>7 parts that build on each other. The first ones are for everybody, the last ones for people who write contracts.</p></div>

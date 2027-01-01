@@ -74,8 +74,6 @@ footer { background: var(--ink); color: var(--paper); margin-top: 160px; padding
 .testnet { display: grid; grid-template-columns: 4fr 8fr; gap: 8px 32px; margin-top: 48px } .testnet h3 { align-self: end } .testnet h3 img { margin-bottom: 48px } .testnet > p { grid-column: 1; font-size: 17px } .testnet dl { grid-column: 2; grid-row: 1 / span 3; border-top: 4px solid var(--ink) }
 .testnet dl div { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: center; gap: 4px 16px; min-height: 56px; border-bottom: 2px solid var(--fog) } .testnet dt { font: 500 16px/1.3 var(--text) } .testnet dd { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0 } .testnet code { font: 400 16.5px/1.4 var(--code); word-spacing: 0; overflow-wrap: anywhere }
 
-.risks { font-size: 18px } .risks th[scope=row] { font-weight: 500; border-bottom: 2px solid var(--fog); padding: 18px 32px 18px 0; vertical-align: top; width: 32% } .risks td { padding: 18px 32px 18px 0; width: 34% } .risks thead th { font-size: 16px } .more { margin-top: 28px }
-
 .strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 16px } .strip a { display: grid; grid-template-rows: auto 1fr; gap: 16px; text-decoration: none; height: 100% }
 .strip .cover { background: var(--agent, var(--fog)); padding: 0; aspect-ratio: 4 / 3 } .strip .cover[data-ground=ink] { background: var(--ink) } .strip .cover svg { width: 100%; height: 100% }
 .strip b { font: 500 17px/1.28 var(--text); letter-spacing: -.01em; text-wrap: pretty } .strip .l-rail { display: block; font-size: 20px; margin-bottom: 8px } @media (hover: hover) { .strip a:hover b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px } }
@@ -108,7 +106,6 @@ footer { background: var(--ink); color: var(--paper); margin-top: 160px; padding
   .try { padding: 20px } .costs { padding: 28px 20px } .stream, footer { margin-top: 96px }
   .buttons .l-btn { flex: 1 1 40% }
   .testnet dl div { grid-template-columns: 1fr; padding: 12px 0 } .strip { margin-inline: -20px; padding-inline: 20px; scroll-padding-left: 20px } .answers p { padding-right: 0 }
-  .risks, .risks tbody, .risks tr, .risks th[scope=row], .risks td { display: block; width: auto } .risks thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden } .risks tr { border-bottom: 2px solid var(--fog); padding: 20px 0 } .risks th[scope=row], .risks td { border: 0; padding: 0 } .risks td { margin-top: 10px; font-size: 17px } .risks td::before { content: attr(data-is); display: block; font: var(--small); color: var(--slate) }
   .cases { grid-template-columns: 1fr; grid-auto-rows: auto } .cases .big { grid-column: auto; flex-direction: column } .cases li { min-height: 420px; padding: 24px } .cases .big > div { flex: none } .cases .pic, .cases .big .pic { height: 240px; flex: 1 }
 }
 @media (max-width: 559px) { .hero { --pic: 98vw } .hero picture img { width: 100% } .hero::before { background: linear-gradient(rgb(255 255 255 / 0) 76%, #fff 98%) } }

@@ -150,22 +150,6 @@ See the [testnet results and gas measurements](https://leash.hapteron.org/refere
 
 **Not done yet** — An audit by a third party. LEASH has not run on the mainnet, no service that collects x402 payments was tried, and the contracts may change before the first release.
 
-## What can still go wrong
-
-The contract limits how much can be lost. It does not prevent every loss.
-
-| What happens | What can be lost | What to do |
-| --- | --- | --- |
-| The key of an agent is stolen | Up to its limit on each day, until it is stopped | Stop the agent, with the key of the owner or with the stop secret of the agent |
-| The key of the owner is stolen | All money that is not reserved for a payee | Use the emergency secret at once. It sends the money to an address that was fixed at the beginning. Whoever is first gets the money |
-| The key of the owner is lost | Nothing at first, and agents go on. But nobody can change limits or withdraw | Use the emergency secret |
-| An agent buys something useless | What it paid, within its limits | Give it a list of payees, or a lower limit |
-| An agent pays just before and just after midnight UTC | Two daily limits within seconds | Choose the limit with this in mind |
-| The issuer of the stablecoin freezes the vault | All money in the vault | Nothing in LEASH helps |
-| X Layer switches off its check of post-quantum signatures | Nothing, but agents with such keys cannot pay, and the owner cannot withdraw | The stop secrets and the emergency secret still work |
-
-[See everything that is not guaranteed](https://github.com/hapteron/leash/blob/main/contracts/README.md#what-is-not-guaranteed)
-
 ## Read it from the beginning
 
 7 parts that build on each other. The first ones are for everybody, the last ones for people who write contracts.
