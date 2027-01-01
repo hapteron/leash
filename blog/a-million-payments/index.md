@@ -26,9 +26,13 @@ The agent makes a chain and gives its start value to the vault, together with th
 
 The seller needs only the newest link, because it is worth everything before it. It cannot take more than it was given, because it cannot compute the next link. The agent cannot take a link back.
 
-The agent has a chain of 8 links. It sends link 3 to the seller. The seller hashes link 3 three times and gets the start value, so 3 units are paid. Then the agent sends link 5. The seller hashes it twice and gets link 3, so 5 units are paid. A wrong value does not lead back to link 5, and the seller refuses it.
+Which link does the agent send?
 
-Real SHA-256 hashes, computed in your browser from a random secret. You see the first 4 of their 64 digits. LEASH uses another hash function, Keccak-256, and hashes the numbers of the reservation and of the chain into every link, so its values are different.
+The agent has a chain of 6 links. It sends link 3 to the seller. The seller hashes it three times and gets the start value, so 3 units are paid. It cannot compute link 4, so it cannot take more.
+
+If the agent sends a value that it made up, the seller hashes it again and again, but never gets the start value. Nothing is paid.
+
+Each step down is one hash. The seller has no earlier link here, so it goes down to the start value. These are real SHA-256 hashes, computed in your browser from a random secret, and you see the first 4 of their 64 digits. LEASH uses another hash function, Keccak-256, and hashes the numbers of the reservation and of the chain into every link.
 
 ## Many chains, one number
 

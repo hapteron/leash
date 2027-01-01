@@ -1,50 +1,51 @@
-/* One x402 payment, step by step, and the same payment a second time. One square is 10 cents. */
+/* Part 5: the same x402 payment comes twice. The second transaction succeeds too, but no money moves. One coin is 10 cents. */
 (() => {
-  const { cell, colors, sleep } = Leash
-  const box = (x, y, w, h, c = '#000') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`
-  const PRICE = 5, BUDGET = 20, blue = colors.blue[0]
-  // money: free, reserved or moved. sent: the shop has the payment. reports: how many were delivered
-  const STEPS = {
-    ask: { money: 'free', title: 'The shop answers with the status 402.', text: 'The report costs $0.50. The agent may spend $2 a day.', next: [['Reserve the money', 'reserve']] },
-    reserve: { money: 'reserved', title: 'The vault reserves $0.50 for this shop.', text: 'It has checked all limits. Until the reservation expires, only the shop can give the money back.', next: [['Send the payment to the shop', 'send']] },
-    send: { money: 'reserved', sent: 1, title: 'The shop has the payment, but no money yet.', text: 'The payment is a secret that the vault will confirm, in the header of the second request.', next: [['Collect the money', 'collect']] },
-    collect: { money: 'moved', sent: 1, title: 'The token asks the vault, and $0.50 moves.', text: 'The token writes the event AuthorizationUsed. The shop can see it in the transaction.', next: [['Deliver the report', 'deliver']] },
-    deliver: { money: 'moved', sent: 1, reports: 1, title: 'One payment, one report.', text: 'Now the buyer sends the same payment to the shop again.', next: [['Collect the same payment again', 'again']] },
-    again: { money: 'moved', sent: 2, reports: 1, title: 'The transaction succeeds, but no money moves.', text: 'This token does not fail the second time. The event AuthorizationUsed is missing. What does the shop do?', next: [['Deliver, because it succeeded', 'wrong'], ['Look for the event first', 'right']] },
-    wrong: { money: 'moved', sent: 2, reports: 2, title: 'The shop has delivered two reports for $0.50.', text: 'It would do so every time the same payment comes again.', next: [['Go back', 'again'], ['Start again', 'ask']] },
-    right: { money: 'moved', sent: 2, reports: 1, refused: 1, title: 'There is no event, so the shop delivers nothing.', text: 'One payment, one report.', next: [['Start again', 'ask']] },
-  }
-  customElements.define('l-part-5', class extends HTMLElement {
-    connectedCallback() {
-      this.innerHTML = `<div class="l-tile"><div class="places">
-          <div><p><b>Vault</b><span class="vault-says"></span></p><svg class="vault" viewBox="0 0 103 26" aria-hidden="true"></svg></div>
-          <div><p><b>Shop</b><span class="shop-says"></span></p><svg class="shop" viewBox="0 0 103 45" aria-hidden="true"></svg></div></div>
-        <div class="said" role="status"><p class="l-heading"></p><p class="l-quiet"></p></div><div class="controls"></div></div>`
-      this.addEventListener('click', async (e) => {
-        const to = e.target.closest('[data-to]')?.dataset.to; if (!to || this.busy) return
-        this.busy = true
-        if (to === 'collect') for (let i = 1; i < PRICE; i++) { this.draw('send', i); await sleep(110) }
-        this.busy = false; this.draw(to); this.querySelector('.controls button').focus({ preventScroll: true })
-      })
-      this.draw('ask')
+  const { Figure, thing, COIN, WORDS, sign } = Leash
+  const PRICE = 5, lane = (k) => k * 6.4, FRONT = 4.6, SHOP = -6.2
+  const report = (x, y) => ({ x, y, z: 0, w: 3, d: 3.6, h: 0.6, c: 'white', mark: (s) => s.on('front', x, y, 0.6, (g) => { g.fillStyle = '#000'; for (const [a, b, l] of [[0.5, 0.5, 1.2], [0.5, 1.3, 2], [0.5, 1.9, 2], [0.5, 2.5, 1.4]]) g.fillRect(a, b, l, 0.3) }) })
+  /** A transaction in which nothing moves: only the edges of the coins. */
+  const empty = (x, y) => ({ x, y, z: 0, w: 3, d: 3, h: PRICE * COIN, still: true, draw: (s) => {
+    const X = x + 3, Y = y + 3, Z = PRICE * COIN; s.g.setLineDash([4, 4])
+    for (const p of [[[x, y, 0], [X, y, 0], [X, Y, 0], [x, Y, 0], [x, y, 0]], [[x, y, Z], [X, y, Z], [X, Y, Z], [x, Y, Z], [x, y, Z]], ...[[x, y], [X, y], [X, Y], [x, Y]].map(([a, b]) => [[a, b, 0], [a, b, Z]])]) s.line(p, '#5a616c', 1.5)
+    s.g.setLineDash([])
+  } })
+  customElements.define('l-part-5', class extends Figure {
+    static asks = [['When does the shop deliver?', ['When the transaction succeeds', 'When it has found the event'], 0, 'tall']]
+    words(pick) {
+      return pick
+        ? ['One payment, one report.', 'The second transaction has no event AuthorizationUsed. So the shop knows that no money has come.']
+        : ['The shop delivers two reports for $0.50.', 'The same payment came twice. The second transaction succeeded too, but it moved no money.']
     }
-    draw(name, moving = 0) {
-      const s = STEPS[name], moved = s.money === 'moved' ? PRICE : moving
-      let vault = '<path d="M0 0h1.4v24.2h101.6v1.4h-103z"/>', shop = box(0, 0, 103, 4)
-      for (let i = 0; i < BUDGET; i++) vault += cell(i < moved ? 'spent' : i < PRICE && s.money !== 'free' ? 'asked' : 'free', 3.5 + Math.floor(i / 2) * 10, 2 + (i % 2) * 10, blue, '#fff')
-      for (let i = 0; i < 10; i++) shop += box(i * 10.3, 4, 10.3, i % 2 ? 5 : 6, i % 2 ? '#fff' : '#000')
-      for (let i = 0; i < moved; i++) shop += cell('spent', 3.5 + i * 10, 16, blue)
-      for (let i = 0; i < (s.reports ?? 0) + (s.refused ?? 0); i++) {
-        const x = 3.5 + i * 13
-        shop += i < s.reports ? box(x, 31, 9, 12) + box(x + 2, 33, 5, 1, '#fff') + box(x + 2, 35, 5, 1, '#fff') + box(x + 2, 37, 5, 1, '#fff') + box(x + 2, 39, 3, 1, '#fff') : cell('refused', x, 32.5)
+    fresh() { this.ways = [0, 1].map(() => ({ money: null, report: null, says: '' })) }
+    result(pick) { this.ways = [{ money: 1, report: 1 }, { money: 1, report: pick ? null : 1, no: !!pick }] }
+    async story(pick) {
+      this.fresh(); this.draw(); await this.wait(250)
+      for (const [k, way] of this.ways.entries()) {
+        this.say(k ? 'The same payment comes again.' : 'The agent pays $0.50.', k ? 'The transaction succeeds, but no money moves.' : 'The money moves, and the token writes an event.')
+        await this.move(700, (t) => { way.money = t }); await this.wait(k ? 900 : 500)
+        if (k && pick) { way.no = true; this.draw() } else { this.say('The shop delivers the report.'); await this.move(600, (t) => { way.report = t }) }
+        await this.wait(500)
       }
-      this.querySelector('.vault').innerHTML = vault; this.querySelector('.shop').innerHTML = shop
-      this.querySelector('.vault-says').textContent = moved === PRICE ? '$0.50 of $2 spent' : s.money === 'free' ? '$2 left today' : '$0.50 reserved, $1.50 left'
-      const n = s.reports ?? 0
-      this.querySelector('.shop-says').textContent = `${moved === PRICE ? '$0.50 received' : s.sent ? 'has the payment' : 'waits for a payment'}${n ? `, ${n} report${n > 1 ? 's' : ''} delivered` : ''}`
-      if (moving) return
-      const [title, text] = this.querySelectorAll('.said p'); title.textContent = s.title; text.textContent = s.text
-      this.querySelector('.controls').innerHTML = s.next.map(([label, to]) => `<button class="l-btn${to === 'ask' || label === 'Go back' ? ' quiet' : ''}" type="button" data-to="${to}">${label}</button>`).join('')
+    }
+    paint(s, W, small) {
+      const left = 14.2, right = 28.8, u = Math.min(16.4, (W - 8) / (left + right)), ox = left * u + (W - (left + right) * u) / 2, top = 8 + 12.4 * u
+      s.view(W, Math.round(top + 16.6 * u), u, ox, top); s.clear()
+      const base = { x: -2, y: -12.4, z: -2, w: 18, d: 24.4, h: 1.1, c: 'ink' }, floor = { x: -1, y: -11.6, z: -0.9, w: 11.6, d: 22.8, h: 0.9 }, boxes = [], tags = []
+      s.shadows([base], -2); s.box(base); this.logo(s, 12, 9.6, -0.9, 2.8); s.box(floor)
+      s.text('front', -0.2, 10.6, 0, 'Agent', 1.9, { color: '#000', align: 'left', font: WORDS })
+      for (const k of [0, 1]) s.text('floor', lane(k) + 2, 4.3, 0, k ? 'second time' : 'first time', 1.15, { color: '#5a616c', align: 'left', font: WORDS })
+      // one shop with two windows, one for each time
+      boxes.push({ x: -0.6, y: -11, z: 0, w: 10.8, d: 3.4, h: 5, c: 'white', seams: true, mark: (q) => { for (const k of [0, 1]) q.on('left', lane(k), -7.6, 0, (g) => { g.fillStyle = '#000'; g.fillRect(0, -3.6, 3, 3.6) }) } },
+        { x: -1, y: -11.4, z: 5, w: 11.6, d: 4.2, h: 1.1, c: 'ink' }, ...Array.from({ length: 11 }, (_, i) => ({ x: -0.7 + i, y: -7.6, z: 3.9, w: 1, d: 1.3, h: 1.1, c: i % 2 ? 'white' : 'ink' })))
+      this.ways.forEach((way, k) => {
+        const x = lane(k)
+        if (way.money !== null) { const y = FRONT + (SHOP - FRONT) * way.money; boxes.push(k ? empty(x, y) : thing.coins(x, y, 0, PRICE, 'orange')) }
+        if (way.report !== null) boxes.push(report(x, SHOP + (FRONT + 0.6 - SHOP) * way.report))
+        if (way.money === 1) tags.push([...s.at(x, SHOP, PRICE * COIN), k ? '<i>' + sign.no + 'no money</i>' : '<i class="ok">' + sign.yes + '$0.50</i>'])
+        if (way.no) tags.push([...s.at(x, FRONT + 0.6, 0), '<i>' + sign.no + 'no report</i>'])
+      })
+      s.shadows(boxes); s.boxes(boxes)
+      this.dataset.agent = 'orange'; this.label(tags)
     }
   })
 })()

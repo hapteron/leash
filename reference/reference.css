@@ -1,6 +1,7 @@
 body { width: min(100% - 64px, 1120px); margin-inline: auto }
 article { max-width: 740px; margin: 72px auto 112px }
 header .l-small { display: inline-block; background: var(--lime); padding: 6px 12px }
+header .chain { margin-bottom: 40px }
 h1 { margin: 24px 0 }
 h2 { font: var(--heading); letter-spacing: -.02em; text-wrap: balance }
 section { margin-top: 56px; scroll-margin-top: 32px }

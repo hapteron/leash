@@ -17,12 +17,14 @@ Two details make it worse:
 - The limit starts again at midnight UTC. A thief can spend 10 dollars shortly before midnight and 10 dollars shortly after it. So 20 dollars can be gone within seconds.
 - Money can also be reserved for a payee who collects it later. A reservation counts against the limit at once, but it stays valid after the agent was stopped, until it expires. The longest time for this is fixed when the vault is made.
 
-An example with a limit of 10 dollars a day and a key that is stolen on Monday. The thief spends everything each day.
+The key is stolen on Monday. When do you notice it, and what do you do then?
 
-- The agent is stopped on Wednesday: 30 dollars are lost, and nothing after that day.
-- The agent gets a new key on Wednesday instead: the thief has added another agent below it, which goes on. By Sunday, 70 dollars are lost.
+The agent has a limit of 10 dollars a day, and the thief spends everything each day.
 
-Choose the day on which you notice the theft, and what you do then. One square is one dollar. This is a computed example of the worst case, without reservations.
+- You stop the agent on Wednesday: 30 dollars are lost, and nothing after that day.
+- You give the agent a new key on Wednesday instead: the thief has added another agent below it, which goes on. By Sunday, 70 dollars are lost.
+
+One bundle is the limit of one day, 10 dollars. This is a computed example of the worst case, without reservations.
 
 ## A new key is not enough
 

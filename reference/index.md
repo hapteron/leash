@@ -8,9 +8,9 @@ LEASH is a set of smart contracts and a TypeScript SDK for giving AI agents spen
 
 LEASH has run on the X Layer testnet with test tokens. It has no mainnet deployment or independent audit. The examples below use test funds or simulated amounts.
 
-## Why can a vault refuse $15 when the agent has $16 left?
+## Why can a vault refuse $6 when the agent has $6 left?
 
-In the [payment demo](https://leash.hapteron.org/#budgets), Buyer 2 has spent $4 of its $20 daily limit. Its team, Purchasing, has spent $28 of $40. A $15 payment would take the team to $43, so the vault refuses it. A $12 payment fits both limits.
+In the [payment demo](https://leash.hapteron.org/#budgets), Buyer 2 has spent $4 of its $10 daily limit. Its team, Purchasing, has spent $9 of $14. A $6 payment would take the team to $15, so the vault refuses it. A $5 payment fits both limits.
 
 The contract counts spending over a configured period, such as a day. The agent and its parents also have to be active, the payee must be allowed, and the vault needs enough free funds. The [budget rules](https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#budgets) explain how a guaranteed share affects the amount available.
 

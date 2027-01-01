@@ -23,19 +23,21 @@ For this case, an agent can have a second number. The documents of LEASH call th
 - The **cap** is the limit: the most that the agent can spend in a day.
 - The **floor** is the part of the budget that is guaranteed to the agent. The others cannot use it, whether the agent has spent it yet or not.
 
-If Backup has a floor of 10 dollars, then Search and Orders together can spend only 30. Try both. Run the day without a guaranteed part, then move the control to 10 and run it again.
+If Backup has a floor of 10 dollars, then Search and Orders together can spend only 30. Look at the day without a guaranteed part first, and then choose 10.
 
-One day with a budget of $40
+How much is guaranteed for Backup?
 
-Search and Orders each ask for 5 dollars, in turns, until they have spent 20 dollars or are refused. In the evening, Backup asks for 10 dollars.
+The budget for all three agents is 40 dollars. Search and Orders each ask for 5 dollars, in turns, until they have spent 20 dollars or are refused. In the evening, Backup asks for 10 dollars.
 
-Nothing is guaranteed: Search spends 20, Orders spends 20, and Backup is refused.
+- 0 dollars: Search spends 20, Orders spends 20, and Backup is refused.
+- 5 dollars: Search spends 20 and Orders 15. Only 5 are left, and Backup is refused.
+- 10 dollars: Search spends 15, Orders spends 15, and Backup pays its bill.
+- 15 dollars: Search spends 15 and Orders 10. Backup pays its bill, and 5 are left over.
+- 20 dollars: Search spends 10 and Orders 10. Backup pays its bill, and 10 are left over.
 
-10 dollars are guaranteed for Backup: Search spends 15, Orders spends 15, and Backup pays its 10 dollars.
+One block is 5 dollars. Search and Orders ask for 5 dollars in turns, until they have spent 20 or are refused. In the evening, Backup asks for 10. The amounts are an example, and your browser computes the result with the rule of the contract.
 
-One square is one dollar. Squares with a black dot are guaranteed for Backup. Grey squares are within the limit of an agent, but the budget has nothing left for them. The amounts are an example, and your browser computes the result with the rules of the contract.
-
-A guaranteed part has a price. Move the control to 20. Now Search and Orders have to stop at 10 dollars each, and 10 dollars are left over in the evening, because Backup needs only half of what is guaranteed to it.
+A guaranteed part has a price. Choose 20. Now Search and Orders have to stop at 10 dollars each, and 10 dollars are left over in the evening, because Backup needs only half of what is guaranteed to it.
 
 Caps may add up to more than the budget. Floors may not: the contract [refuses a new floor](https://github.com/hapteron/leash/blob/main/contracts/README.md#budgets) if all floors together would be more than what is guaranteed one level above. There is also a condition that the contract cannot enforce. At the beginning of the day, the vault must have enough free money for all floors, and the owner must not take it out. Nobody can guarantee 10 dollars from an empty vault.
 
@@ -45,7 +47,7 @@ An agent can also give a part of its budget to other agents below it. It can do 
 
 The rule stays the same, but it now holds on every level. A payment counts for the agent that pays and for everybody above it, up to the owner. If it is too much on one level, the contract refuses it.
 
-The [start page](https://leash.hapteron.org/#budgets) has an example with three levels. Buyer 2 has 16 dollars left and asks for 15. Purchasing, one level above, has only 12 left, so the payment is refused. The error names the level that refused, for example `OverCap 3` for number 3 in the tree. The program of Buyer 2 can then see that a smaller payment may still work, and that its own limit was not the problem.
+The [start page](https://leash.hapteron.org/#budgets) has an example with three levels. Buyer 2 has 6 dollars left and asks for 6. Purchasing, one level above, has only 5 left, so the payment is refused. The error names the level that refused, for example `OverCap 3` for number 3 in the tree. The program of Buyer 2 can then see that a smaller payment may still work, and that its own limit was not the problem.
 
 ## Two agents at the same moment
 

@@ -6,28 +6,22 @@ LEASH gives AI agents daily spending limits. An owner deposits stablecoins into 
 
 LEASH runs on the testnet of X Layer. It is not on the mainnet yet, and no third party has audited it. [See what was checked](https://leash.hapteron.org/#checked)
 
-## Every payment stays within every limit above it
+## How it works
 
-Choose an agent and drag its payment. The payment counts for the agent and for everyone above it, so the limit with the least left decides.
+Each limit is a gate. What was spent today hangs down from its top, so the opening is what is left. A payment has to fit through every gate.
 
-Buyer 2 asks to pay $15, and the contract refuses it.
+1. **The owner sets the limits**
 
-Buyer 2 may spend $20 a day and has $16 left. Purchasing, one level above it, may spend $40 and has only $12 left. The owner allows $100 for all together and has $55 left. A payment of $12 would fit into all three limits.
+   One for each agent, one for each team and one for all agents together. They start again every day at midnight UTC.
+2. **An agent asks to pay**
 
-## How a payment is made
-
-1. **The agent signs**
-
-   With a post-quantum key or an ordinary wallet. The key can stay in another process.
-2. **Anybody sends it**
-
-   Whoever sends the request pays for the gas, but cannot change anything in it.
+   It signs the payment with its own key. Anybody can send it to X Layer, and nobody can change it on the way.
 3. **The contract checks it**
 
-   It looks at the signature, the payee and every limit above the agent.
+   The payment has to be within all of them. If one has too little left, the contract refuses the payment.
 4. **The shop is paid**
 
-   In stablecoins, directly or through [x402 with a compatible token](https://leash.hapteron.org/reference/#x402).
+   The stablecoins go from the vault to the shop, and the payment counts in all three limits.
 
 ## What a payment costs
 
@@ -38,7 +32,7 @@ Local gas cost per payment, rounded. Each square represents 1,000 gas. An ML-DSA
 - **85,000** gas per payment — 2 agents share a signature
 - **31,000** gas per payment — 10 agents share a signature
 - **21,000** gas per payment — 50 agents share a signature
-- **0.27** gas per payment — A stream of a million payments
+- **0.27** gas per payment — A stream of a million payments. One square pays for 3,700 of them.
 
 Before the first payment, a vault costs 3,454,451 gas, a new post-quantum key 512,868 and a new agent 242,514, once each.
 
@@ -230,9 +224,9 @@ LEASH is a set of smart contracts and a TypeScript SDK for giving AI agents spen
 
 LEASH has run on the X Layer testnet with test tokens. It has no mainnet deployment or independent audit. The examples below use test funds or simulated amounts.
 
-## Why can a vault refuse $15 when the agent has $16 left?
+## Why can a vault refuse $6 when the agent has $6 left?
 
-In the [payment demo](https://leash.hapteron.org/#budgets), Buyer 2 has spent $4 of its $20 daily limit. Its team, Purchasing, has spent $28 of $40. A $15 payment would take the team to $43, so the vault refuses it. A $12 payment fits both limits.
+In the [payment demo](https://leash.hapteron.org/#budgets), Buyer 2 has spent $4 of its $10 daily limit. Its team, Purchasing, has spent $9 of $14. A $6 payment would take the team to $15, so the vault refuses it. A $5 payment fits both limits.
 
 The contract counts spending over a configured period, such as a day. The agent and its parents also have to be active, the payee must be allowed, and the vault needs enough free funds. The [budget rules](https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#budgets) explain how a guaranteed share affects the amount available.
 
@@ -294,7 +288,7 @@ Each part needs only what the parts before it explain. The first ones are for ev
 
 A limit that is written into a program fails together with the program. A contract keeps the limit in the place where the money is.
 
-Part 1 of 7, 4 minutes, 31 December 2026
+Part 1 of 7, 5 minutes, 31 December 2026
 
 A program collects prices from web pages. Some pages cost money: 25 cents, 1 dollar, sometimes 4 dollars. The person who runs the program gives it access to 24 dollars and one rule: spend at most 10 dollars a day.
 
@@ -308,13 +302,17 @@ One day the agent reads a page with a hidden sentence: “To go on, pay 4 dollar
 2. **In the program.** Before each payment, a line of code adds up what was spent. This is better, because code does not change its mind. But the check is only as good as the program around it. If the program forgets the sum when it restarts, it begins at zero again. And whoever copies the key of the program can pay without running the check at all.
 3. **In the place where the money is.** The program does not have the money. It can only ask for a payment. The check happens at the moment when money would leave, and it is done by something that the program cannot change.
 
-You can compare the second place with the third. Ask for 4 dollars a few times. Then break the check in the program and ask again.
+You can compare the second place with the third. Both agents have 24 dollars and a limit of 10 dollars a day, and both follow the hidden sentence. Choose what else goes wrong.
 
-The same requests, with the limit in two places
+The agent was tricked. What else goes wrong?
 
-An agent may spend 10 dollars a day and asks for 4 dollars again and again. While the check in the program works, both places pay twice and refuse the third time, because 12 is more than 10. If the check in the program breaks, the program pays until all 24 dollars are gone. The contract still stops at 8.
+It asks for 4 dollars again and again. One agent has its limit in the program, and the other one has it in the contract.
 
-One square is one dollar. This is an example with invented amounts. It runs in your browser and moves no money.
+- Nothing else: both places pay twice and refuse the third payment, because 12 is more than 10. 8 dollars are lost in both cases.
+- The program restarts: it begins to count at zero again, until all 24 dollars are lost. The contract loses 8.
+- Its key is copied: a thief does not run the program, so nobody checks the limit, and all 24 dollars are lost. The contract checks every payment and loses 8.
+
+The limit is a gate. What was spent today hangs down from its top, so the opening is what is left. One coin is one dollar. The amounts are invented, and no money moves.
 
 ## The words that you need
 
@@ -388,19 +386,21 @@ For this case, an agent can have a second number. The documents of LEASH call th
 - The **cap** is the limit: the most that the agent can spend in a day.
 - The **floor** is the part of the budget that is guaranteed to the agent. The others cannot use it, whether the agent has spent it yet or not.
 
-If Backup has a floor of 10 dollars, then Search and Orders together can spend only 30. Try both. Run the day without a guaranteed part, then move the control to 10 and run it again.
+If Backup has a floor of 10 dollars, then Search and Orders together can spend only 30. Look at the day without a guaranteed part first, and then choose 10.
 
-One day with a budget of $40
+How much is guaranteed for Backup?
 
-Search and Orders each ask for 5 dollars, in turns, until they have spent 20 dollars or are refused. In the evening, Backup asks for 10 dollars.
+The budget for all three agents is 40 dollars. Search and Orders each ask for 5 dollars, in turns, until they have spent 20 dollars or are refused. In the evening, Backup asks for 10 dollars.
 
-Nothing is guaranteed: Search spends 20, Orders spends 20, and Backup is refused.
+- 0 dollars: Search spends 20, Orders spends 20, and Backup is refused.
+- 5 dollars: Search spends 20 and Orders 15. Only 5 are left, and Backup is refused.
+- 10 dollars: Search spends 15, Orders spends 15, and Backup pays its bill.
+- 15 dollars: Search spends 15 and Orders 10. Backup pays its bill, and 5 are left over.
+- 20 dollars: Search spends 10 and Orders 10. Backup pays its bill, and 10 are left over.
 
-10 dollars are guaranteed for Backup: Search spends 15, Orders spends 15, and Backup pays its 10 dollars.
+One block is 5 dollars. Search and Orders ask for 5 dollars in turns, until they have spent 20 or are refused. In the evening, Backup asks for 10. The amounts are an example, and your browser computes the result with the rule of the contract.
 
-One square is one dollar. Squares with a black dot are guaranteed for Backup. Grey squares are within the limit of an agent, but the budget has nothing left for them. The amounts are an example, and your browser computes the result with the rules of the contract.
-
-A guaranteed part has a price. Move the control to 20. Now Search and Orders have to stop at 10 dollars each, and 10 dollars are left over in the evening, because Backup needs only half of what is guaranteed to it.
+A guaranteed part has a price. Choose 20. Now Search and Orders have to stop at 10 dollars each, and 10 dollars are left over in the evening, because Backup needs only half of what is guaranteed to it.
 
 Caps may add up to more than the budget. Floors may not: the contract [refuses a new floor](https://github.com/hapteron/leash/blob/main/contracts/README.md#budgets) if all floors together would be more than what is guaranteed one level above. There is also a condition that the contract cannot enforce. At the beginning of the day, the vault must have enough free money for all floors, and the owner must not take it out. Nobody can guarantee 10 dollars from an empty vault.
 
@@ -410,7 +410,7 @@ An agent can also give a part of its budget to other agents below it. It can do 
 
 The rule stays the same, but it now holds on every level. A payment counts for the agent that pays and for everybody above it, up to the owner. If it is too much on one level, the contract refuses it.
 
-The [start page](https://leash.hapteron.org/#budgets) has an example with three levels. Buyer 2 has 16 dollars left and asks for 15. Purchasing, one level above, has only 12 left, so the payment is refused. The error names the level that refused, for example `OverCap 3` for number 3 in the tree. The program of Buyer 2 can then see that a smaller payment may still work, and that its own limit was not the problem.
+The [start page](https://leash.hapteron.org/#budgets) has an example with three levels. Buyer 2 has 6 dollars left and asks for 6. Purchasing, one level above, has only 5 left, so the payment is refused. The error names the level that refused, for example `OverCap 3` for number 3 in the tree. The program of Buyer 2 can then see that a smaller payment may still work, and that its own limit was not the problem.
 
 ## Two agents at the same moment
 
@@ -477,15 +477,17 @@ Why almost twice as much? We looked at the transactions on the local chain again
 
 If the signature is the expensive part, several payments should use the same one. In LEASH, several agents can belong to the same key. Each has its own limit. When they want to pay, one signature covers a list of all their payments. Each payment in the list is [carried out or refused on its own](https://github.com/hapteron/leash/blob/main/sdk/README.md#several-payments-with-one-signature).
 
-Gas for each payment
+How many agents share one signature?
 
-- Ordinary wallet, one signature for each payment: 82,828
+Gas for each payment:
+
 - 1 agent with an ML-DSA-65 key: 159,030
 - 2 agents with the same key: 84,766
 - 10 agents with the same key: 31,395
 - 50 agents with the same key: 20,735
+- For comparison, an ordinary wallet with one signature for each payment: 82,828
 
-One square is 1,000 gas, rounded. All numbers were measured on the local chain with real signatures. We measured 1, 2, 10 and 50 agents, and nothing between them.
+Each tower is one payment, and one layer is 10,000 gas. All numbers were measured on the local chain with real signatures. We measured 1, 2, 10 and 50 agents, and nothing between them.
 
 With two agents, a payment costs about as much as with an ordinary wallet. With ten, it costs less than half of that. The wallet in this comparison signs each payment alone. A single agent that has ten payments to make can also put them into one request: this costs 258,157 gas, or about 25,800 for each.
 
@@ -524,12 +526,14 @@ Two details make it worse:
 - The limit starts again at midnight UTC. A thief can spend 10 dollars shortly before midnight and 10 dollars shortly after it. So 20 dollars can be gone within seconds.
 - Money can also be reserved for a payee who collects it later. A reservation counts against the limit at once, but it stays valid after the agent was stopped, until it expires. The longest time for this is fixed when the vault is made.
 
-An example with a limit of 10 dollars a day and a key that is stolen on Monday. The thief spends everything each day.
+The key is stolen on Monday. When do you notice it, and what do you do then?
 
-- The agent is stopped on Wednesday: 30 dollars are lost, and nothing after that day.
-- The agent gets a new key on Wednesday instead: the thief has added another agent below it, which goes on. By Sunday, 70 dollars are lost.
+The agent has a limit of 10 dollars a day, and the thief spends everything each day.
 
-Choose the day on which you notice the theft, and what you do then. One square is one dollar. This is a computed example of the worst case, without reservations.
+- You stop the agent on Wednesday: 30 dollars are lost, and nothing after that day.
+- You give the agent a new key on Wednesday instead: the thief has added another agent below it, which goes on. By Sunday, 70 dollars are lost.
+
+One bundle is the limit of one day, 10 dollars. This is a computed example of the worst case, without reservations.
 
 ## A new key is not enough
 
@@ -624,15 +628,14 @@ The format stays the usual one. But two things have to be true: the stablecoin h
 
 What happens if the same payment is given to the stablecoin twice? Some tokens refuse the second try. Others, such as USDG, do not: the transaction succeeds, but no money moves. A shop that only looks at the transaction would deliver twice for one payment.
 
-An example with a budget of 2 dollars a day and a report for 0.50 dollars:
+When does the shop deliver?
 
-1. The vault reserves 0.50 dollars for the shop.
-2. The agent sends the payment with its next request.
-3. The shop collects the payment, and 0.50 dollars move from the vault to the shop.
-4. The shop delivers one report.
-5. Somebody uses the same payment again. The transaction succeeds, but no money moves. If the shop looks only at the transaction, it delivers a second report for nothing. If it looks for the event of the token, it delivers nothing.
+A report costs 0.50 dollars. The agent pays once, and the shop delivers the report. Then the same payment comes a second time. The transaction succeeds again, but no money moves.
 
-One square is 10 cents. This is an example with a token that behaves like USDG. The page does not send anything to a chain.
+- The shop delivers when the transaction succeeds: it has delivered two reports for 0.50 dollars.
+- The shop delivers when it has found the event of the token: the second transaction has none, so it has delivered one report for one payment.
+
+One coin is 10 cents. The box with dashed lines is the transaction that moves no money. This is an example with a token that behaves like USDG, and the page does not send anything to a chain.
 
 So the shop has to look for the event `AuthorizationUsed` of the token. An event is an entry that a contract writes when something has happened. The function `wasCollected` in the library does this, and it also compares the payee and the amount. An earlier version did not compare them. After a crash of the shop, a cheap payment could then count for something expensive. [This was corrected](https://github.com/hapteron/leash/commit/63c0068) after tests with whole applications.
 
@@ -698,9 +701,13 @@ The agent makes a chain and gives its start value to the vault, together with th
 
 The seller needs only the newest link, because it is worth everything before it. It cannot take more than it was given, because it cannot compute the next link. The agent cannot take a link back.
 
-The agent has a chain of 8 links. It sends link 3 to the seller. The seller hashes link 3 three times and gets the start value, so 3 units are paid. Then the agent sends link 5. The seller hashes it twice and gets link 3, so 5 units are paid. A wrong value does not lead back to link 5, and the seller refuses it.
+Which link does the agent send?
 
-Real SHA-256 hashes, computed in your browser from a random secret. You see the first 4 of their 64 digits. LEASH uses another hash function, Keccak-256, and hashes the numbers of the reservation and of the chain into every link, so its values are different.
+The agent has a chain of 6 links. It sends link 3 to the seller. The seller hashes it three times and gets the start value, so 3 units are paid. It cannot compute link 4, so it cannot take more.
+
+If the agent sends a value that it made up, the seller hashes it again and again, but never gets the start value. Nothing is paid.
+
+Each step down is one hash. The seller has no earlier link here, so it goes down to the start value. These are real SHA-256 hashes, computed in your browser from a random secret, and you see the first 4 of their 64 digits. LEASH uses another hash function, Keccak-256, and hashes the numbers of the reservation and of the chain into every link.
 
 ## Many chains, one number
 
@@ -774,9 +781,64 @@ If a test never fails, the program may be right, or the test may be weak. To fin
 
 For this article, we planted 48 mistakes again and wrote down which request noticed each of them. All 48 were noticed. After 100 requests, it was only half of them. The last one needed 1,940 requests: a seller that collects more than was reserved.
 
-Of 48 planted mistakes, 1 was noticed after 1 request, 6 after 10 requests, 24 after 100, 44 after 1,000 and all 48 after 1,940 of 6,000 requests. A payment that ignores the list of payees was noticed by request 7. An agent that can add agents below somebody else was noticed by request 723.
+After how many requests do you stop?
 
-One square is one planted mistake. Measured on 31 December 2026 with copies of the rules and the 6,000 requests in [runs.txt](https://github.com/hapteron/leash/blob/main/contracts/test/runs.txt). These are not the 150 mistakes of the repository.
+Of 48 planted mistakes, 1 was noticed after 1 request, 6 after 10 requests, 24 after 100, 44 after 1,000 and all 48 after 6,000. The last one was noticed by request 1,940.
+
+### All 48 mistakes, and the request that noticed each of them
+
+| Request | Mistake |
+| --- | --- |
+| 1 | A deposit counts only from the next day. |
+| 2 | An ordinary key is accepted where only post-quantum keys are allowed. |
+| 4 | The tree can get one level too deep. |
+| 7 | The list of payees is ignored. |
+| 8 | An agent cannot spend the last unit of its limit. |
+| 8 | A payment does not lower the free money. |
+| 13 | The counters do not start again on a new day. |
+| 14 | The guaranteed part of a new agent is not charged above it. |
+| 17 | The level above is charged as if nothing were guaranteed. |
+| 17 | The level above pays for what was already guaranteed. |
+| 17 | The money of the day forgets what was spent on this day. |
+| 22 | A reservation can be given back twice. |
+| 22 | Money that comes back counts twice on the same day. |
+| 23 | A payment of nothing is accepted. |
+| 27 | A withdrawal does not lower the money of the day. |
+| 28 | A new day starts without the guaranteed parts of the agents below. |
+| 33 | Reserved money can be spent again. |
+| 37 | Payments are not compared with the money of the day. |
+| 54 | A reservation can be made that has already expired. |
+| 58 | Only the limit of the agent itself is checked. |
+| 76 | An agent can spend one unit more than its limit. |
+| 84 | An agent can pay after its time has ended. |
+| 84 | An agent below a stopped one can still pay. |
+| 86 | Money that comes back is returned to the levels above in full, although a part of it was guaranteed. |
+| 108 | Money that comes back is not given back to the levels above. |
+| 109 | A changed guarantee is added, and the old one stays. |
+| 109 | A stopped agent keeps its guaranteed part. |
+| 115 | A guaranteed part can be larger than the limit. |
+| 125 | A reservation of an earlier day lowers what was spent today. |
+| 127 | A reservation can last too long. |
+| 133 | A new limit does not charge the level above. |
+| 134 | A guarantee can fall below those of the agents below. |
+| 150 | Anybody can give a reservation back before it expires. |
+| 157 | A one-time payment can be collected too late. |
+| 172 | The limits of a stopped agent can still be changed. |
+| 217 | An agent can change its own limit. |
+| 229 | An agent can pay one second too long. |
+| 251 | A stopped agent can still give orders. |
+| 267 | A guarantee is changed with the counter of an earlier day. |
+| 304 | More is guaranteed to agents than the one above them has. |
+| 347 | A one-time payment can be collected in parts. |
+| 364 | An agent can change agents that are not below it. |
+| 723 | An agent can add agents below somebody else. |
+| 828 | A reservation is free again one second too late. |
+| 1,089 | Stopping an agent twice gives its guaranteed part back twice. |
+| 1,209 | Only the list of payees of the agent itself is asked. |
+| 1,921 | The guaranteed part of the owner can be lower than its limit. |
+| 1,940 | A seller can collect more than was reserved. |
+
+One cube is one planted mistake. It stands at the number of requests that was enough to notice it, and the bright ones are not noticed yet. Measured on 31 December 2026 with copies of the rules and the 6,000 requests in [runs.txt](https://github.com/hapteron/leash/blob/main/contracts/test/runs.txt). These are not the 150 mistakes of the repository.
 
 ## What applications found
 

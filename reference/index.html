@@ -41,14 +41,15 @@
 <main>
 <article>
 <header>
+  <img class="chain" src="../logo/x-layer-black.svg" alt="X Layer" width="162" height="40">
   <p class="l-small">X Layer testnet · Chain ID 1952 · December 2026</p>
   <h1 class="l-title">LEASH testnet results, spending limits and gas costs</h1>
   <p>LEASH is a set of smart contracts and a TypeScript SDK for giving AI agents spending limits. The vault that holds the tokens checks every payment against the agent’s budget and the budgets above it.</p>
   <p class="l-note">LEASH has run on the X Layer testnet with test tokens. It has no mainnet deployment or independent audit. The examples below use test funds or simulated amounts.</p>
 </header>
 <section id="limits">
-  <h2>Why can a vault refuse $15 when the agent has $16 left?</h2>
-  <p>In the <a href="../#budgets">payment demo</a>, Buyer 2 has spent $4 of its $20 daily limit. Its team, Purchasing, has spent $28 of $40. A $15 payment would take the team to $43, so the vault refuses it. A $12 payment fits both limits.</p>
+  <h2>Why can a vault refuse $6 when the agent has $6 left?</h2>
+  <p>In the <a href="../#budgets">payment demo</a>, Buyer 2 has spent $4 of its $10 daily limit. Its team, Purchasing, has spent $9 of $14. A $6 payment would take the team to $15, so the vault refuses it. A $5 payment fits both limits.</p>
   <p>The contract counts spending over a configured period, such as a day. The agent and its parents also have to be active, the payee must be allowed, and the vault needs enough free funds. The <a href="https://github.com/hapteron/leash/blob/cf2e053e69699a062cc5ab553b7e8da9bc7f4c78/contracts/README.md#budgets">budget rules</a> explain how a guaranteed share affects the amount available.</p>
 </section>
 <section id="x402">

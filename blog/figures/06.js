@@ -1,75 +1,45 @@
-/* A hash chain of eight links with real SHA-256. The agent sends links, and the seller hashes them back to a value that it knows. */
+/* Part 6: a hash chain as a stair, with real SHA-256. Going down one step is one hash, and nobody can go up. */
 (() => {
-  const LINKS = 8, { cell, colors, sleep } = window.Leash, [lime, tint] = colors.lime
-  const random = () => crypto.getRandomValues(new Uint8Array(32))
-  const hash = async (x) => new Uint8Array(await crypto.subtle.digest('SHA-256', x))
+  const { Figure, sign } = Leash, LINKS = 6, RISE = 1.1, DEEP = 3.1, WIDE = 6.8, CODE = '400 20px "Departure Mono"'
+  const random = () => crypto.getRandomValues(new Uint8Array(32)), hash = async (x) => new Uint8Array(await crypto.subtle.digest('SHA-256', x))
   const short = (x) => [...x.slice(0, 2)].map((b) => b.toString(16).padStart(2, '0')).join('')
-  const units = (n) => (n === 1 ? '1 unit' : `${n} units`), times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${['three', 'four', 'five', 'six', 'seven', 'eight'][n - 3]} times`)
-  const square = (state, color, free) => `<svg viewBox="0 0 9 9" aria-hidden="true">${cell(state, 0, 0, color, free)}</svg>`
-
-  customElements.define('l-part-6', class extends HTMLElement {
+  /** From the last value down to the start value. */
+  const chain = async () => { const list = [random()]; while (list.length <= LINKS) list.unshift(await hash(list[0])); return list.map(short) }
+  customElements.define('l-part-6', class extends Figure {
+    static asks = [['Which link does the agent send?', [1, 2, 3, 4, 5, 6, 'A value that it made up'], 2, 'last']]
     async connectedCallback() {
-      if (this.links || !globalThis.crypto?.subtle) return // without it, the text stays
-      await this.fresh()
-      this.innerHTML = `
-        <p class="side"><b>The agent has all links.</b> Choose one to send it to the seller.</p>
-        <div class="chain agent"><div></div>${Array.from({ length: LINKS }, (_, i) => `<button type="button" data-link="${i + 1}"></button>`).join('')}</div>
-        <p class="way">Each value is the hash of the value on its right. The black one is the start value.</p>
-        <p class="side"><b>The seller has</b> <span></span></p>
-        <div class="chain seller">${'<div></div>'.repeat(LINKS + 1)}</div>
-        <div class="result" role="status"><p class="l-heading"></p><p class="l-quiet"></p></div>
-        <p class="controls"><button class="l-btn" type="button" data-do="collect">Collect</button><button class="l-btn quiet" type="button" data-do="forge">Send a wrong value</button><button class="l-btn quiet" type="button" data-do="again">Start again</button></p>`
-      this.addEventListener('click', async (e) => {
-        const b = e.target.closest('button'); if (!b || this.busy) return
-        this.busy = true
-        try { await (b.dataset.link ? this.send(Number(b.dataset.link)) : this[b.dataset.do]()) } finally { this.busy = false }
-      })
-      this.say('Nothing is paid yet.', 'The seller knows the start value from the vault, and money for 8 units is reserved.')
-      this.draw()
+      if (this.scene || !globalThis.crypto?.subtle) return // without it, the text stays
+      this.links = await chain(); this.wrong = await chain(); super.connectedCallback()
     }
-    async fresh() {
-      const links = [random()] // the last link is the secret, and every other one is computed from it
-      while (links.length <= LINKS) links.unshift(await hash(links[0]))
-      this.links = links; this.paid = 0
+    words(pick) {
+      if (pick === LINKS) return ['Nothing is paid.', 'The seller hashes the value again and again, but never gets the start value.']
+      const k = pick + 1
+      return [k + (k > 1 ? ' units are' : ' unit is') + ' paid, without a transaction.', 'The seller hashed link ' + k + ' ' + ['once', 'twice', 'three times', 'four times', 'five times', 'six times'][pick] + ' and got the start value. ' + (k < LINKS ? 'It cannot compute link ' + (k + 1) + ', so it cannot take more.' : 'This is the last link of the chain.')]
     }
-    say(title, text) { const p = this.querySelectorAll('.result p'); p[0].textContent = title; p[1].textContent = text }
-    /** seen: what the seller works with at the moment, as [state, value] for each place. */
-    draw(seen = {}) {
-      const [top, bottom] = this.querySelectorAll('.chain')
-      ;[...top.children].forEach((e, k) => {
-        e.innerHTML = square(k > this.paid ? 'free' : 'spent', k ? lime : '#000', tint) + `<span>${short(this.links[k])}</span>`
-        if (k) e.setAttribute('aria-label', `Send link ${k}, worth ${units(k)}. Its value begins with ${short(this.links[k])}`)
-      })
-      ;[...bottom.children].forEach((e, k) => {
-        const [state, value] = seen[k] ?? [k <= this.paid ? 'spent' : 'free', k <= this.paid ? this.links[k] : undefined]
-        e.innerHTML = square(state, k ? lime : '#000', '#fff') + `<span>${value ? short(value) : ''}</span>`
-      })
-      this.querySelectorAll('.side span')[0].textContent = this.paid ? `the start value and link ${this.paid}. From link ${this.paid}, it can compute all links before it.` : 'only the start value.'
+    /** seen: which steps the seller can compute, at: where it is, bad: with a value that does not fit. */
+    result(pick) { this.bad = pick === LINKS; this.top = this.bad ? LINKS : pick + 1; this.seen = 0; this.at = null }
+    async story(pick) {
+      this.result(pick); this.seen = this.at = this.top; this.draw()
+      this.say(this.bad ? 'The seller gets ' + this.wrong[LINKS] + '.' : 'The seller gets link ' + this.top + '.', 'It hashes the value until it comes to the start value.'); await this.wait(700)
+      for (let k = this.top - 1; k >= 0; k--) { const from = k + 1; await this.move(260, (t) => { this.at = from - t }); this.seen = k; this.draw(); await this.wait(120) }
+      await this.wait(500)
     }
-    async send(k) {
-      const known = this.paid
-      if (k <= known) return this.say(`Link ${k} pays for ${units(k)}, and ${units(known)} ${known === 1 ? 'is' : 'are'} paid already.`, 'The seller ignores it.')
-      const seen = { [k]: ['spent', this.links[k]] }
-      let x = this.links[k]
-      this.say(`Link ${k} arrives.`, 'The seller hashes it until it gets a value that it knows.')
-      this.draw(seen); await sleep(450)
-      for (let i = k - 1; i >= known; i--) { x = await hash(x); if (i > known) seen[i] = ['asked', x]; this.draw(seen); await sleep(320) }
-      if (short(x) !== short(this.links[known])) return
-      this.paid = k; this.draw()
-      this.say(`${units(k)} ${k === 1 ? 'is' : 'are'} paid.`, `The seller hashed link ${k} ${times(k - known)} and got ${short(x)}, ${known ? `which is link ${known}` : 'the start value'}. ${k - known > 1 ? `One message has paid for ${k - known} units.` : ''}`)
+    paint(s, W, small) {
+      const left = 5, right = 29, u = Math.min(17, (W - 8) / (left + right)), ox = left * u + (W - (left + right) * u) / 2, top = (small ? 34 : 38) + 17.6 * u
+      s.view(W, Math.round(top + 5.6 * u + 44), u, ox, top); s.clear()
+      const boxes = [], tags = [], step = (k) => -k * DEEP
+      for (let k = LINKS; k >= 0; k--) {
+        const known = k <= this.top && k >= this.seen, paid = known && !this.bad && k, y = step(k), z = k * RISE
+        const text = k === 0 ? this.links[0] : known ? (this.bad ? this.wrong : this.links)[k] : ''
+        boxes.push({ x: 0, y, z: 0, w: WIDE, d: DEEP, h: z + 0.6, c: k === 0 ? 'ink' : paid ? 'lime' : known ? 'ash' : 'white', mark: (q) => {
+          if (text) q.text('front', 2.6, y + 2.2, z + 0.6, text, 1.9, { color: k ? '#000' : '#fff', font: CODE })
+        } })
+      }
+      if (this.at !== null) { const k = this.at, y = step(k) + 0.8; boxes.push({ x: WIDE - 1.9, y, z: Math.ceil(k) * RISE + 0.6, w: 1.5, d: 1.5, h: 1.5, c: this.bad ? 'ash' : 'lime' }) }
+      s.shadows(boxes, 0); s.boxes(boxes)
+      tags.push([...s.at(0, step(LINKS), LINKS * RISE + 0.6), '<b>Secret of the agent</b>', small ? 'near' : ''], [s.at(WIDE, DEEP)[0], s.h, '<b>Start value</b><span>known from the vault</span>'])
+      if (this.at === null) tags.push([Math.min(W - 88, s.at(WIDE, step(this.top) + DEEP / 2)[0] + 6), s.at(WIDE, step(this.top) + DEEP / 2, this.top * RISE + 0.6)[1] + 20, this.bad ? '<i>' + sign.no + 'refused</i>' : '<i>' + sign.yes + this.top + ' paid</i>', 'from'])
+      this.label(tags)
     }
-    async forge() {
-      const known = this.paid; if (known === LINKS) return this.say('All 8 units are paid.', 'For more, the agent has to reserve money for another stream.')
-      const wrong = random(), x = await hash(wrong)
-      this.draw({ [known + 1]: ['refused', wrong] })
-      this.say('The seller refuses this value.', `Hashed once, ${short(wrong)} gives ${short(x)}, and not ${short(this.links[known])}. Nobody can find a value that fits, except the agent, which has the secret.`)
-      await sleep(1800); this.draw()
-    }
-    async collect() {
-      const n = this.paid
-      if (!n) return this.say('There is nothing to collect yet.', 'The seller has no link.')
-      this.say(`The vault pays for ${units(n)}.`, `The seller sends link ${n} to the contract, which hashes it ${times(n)} and gets the start value. ${n < LINKS ? `The money for the other ${LINKS - n} stays reserved.` : 'No money is left in the stream.'}`)
-    }
-    async again() { await this.fresh(); this.draw(); this.say('Nothing is paid yet.', 'This is another chain, made from another secret.') }
   })
 })()

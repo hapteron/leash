@@ -1,6 +1,6 @@
 /* Behaviour of the LEASH components. No dependencies. Works without a server. */
 (() => {
-  const calm = matchMedia('(prefers-reduced-motion: reduce)')
+  const calm = matchMedia('(prefers-reduced-motion: reduce)'), HOME = document.currentScript.src.replace(/[^/]*$/, '') // the folder of this file
   const sleep = (ms) => new Promise((done) => setTimeout(done, calm.matches ? 0 : ms))
   const COLORS = {
     ink: ['#000000', '#ffffff'], lime: ['#c2f53a', '#e3f6b0'], orange: ['#ff6b2c', '#ffd0bb'], blue: ['#5b7bff', '#cdd7ff'], pink: ['#ff9ccb', '#ffd9eb'],
@@ -138,146 +138,298 @@
     }
   })
 
-  /* One payment and every limit above it. All rows are aligned at the same dollar: what was spent is on the left of it, what is left is on the right.
-     So the payment reaches equally far in every row, and the nearest wall decides. One square is one dollar. */
-  const SIDE = { lime: '#8db81b', orange: '#c2440f', pink: '#d9659b', ink: '#000' }
-  const SUGGEST = { crawler: 4, writer: 9, buyer1: 2, buyer2: 15, tickets: 3 }
-  const AGENTS = { research: ['crawler', 'writer'], purchasing: ['buyer1', 'buyer2'], support: ['tickets'] }
-  customElements.define('l-payment', class extends HTMLElement {
-    connectedCallback() {
-      this.id ||= 'payment-demo'
-      this.reset()
-      this.innerHTML = `
-        <fieldset class="who"><legend>Who pays?</legend>${Object.entries(AGENTS).map(([team, ids]) => `<div><span>${this.nodes[team].name}</span><p>${ids.map((id) => `<label data-agent="${this.nodes[id].color}"><input type="radio" name="${this.id}-who" value="${id}"${id === this.who ? ' checked' : ''}><span>${this.nodes[id].name}</span></label>`).join('')}</p></div>`).join('')}</fieldset>
-        <div class="view"><svg aria-hidden="true"></svg><div class="words"></div><input class="drag" type="range" min="1" aria-label="Amount of the payment in dollars"></div>
-        <div class="end"><div class="verdict"><p class="l-heading"></p><p class="l-quiet"></p></div>
-          <p class="do"><button class="l-btn" type="button" data-act="pay"></button><button class="l-btn quiet" type="button" data-act="stop"></button><button class="l-btn quiet" type="button" data-act="day">Next day</button><button class="l-btn quiet" type="button" data-act="again" hidden>Start again</button></p></div>
-        <p class="heard" role="status"></p>`
-      this.svg = this.querySelector('svg'); this.words = this.querySelector('.words'); this.range = this.querySelector('.drag')
-      this.addEventListener('change', (e) => { if (e.target.type === 'radio') { this.who = e.target.value; if (!this.touched) this.amount = SUGGEST[this.who]; this.shown = null; this.draw() } })
-      this.range.addEventListener('input', () => { this.amount = Number(this.range.value); this.touched = true; this.shown = null; this.draw() })
-      this.addEventListener('click', async (e) => {
-        const act = e.target.closest('[data-act]')?.dataset.act; if (!act || this.busy) return
-        this.busy = true; this.toggleAttribute('busy', true); this.range.disabled = true
-        try { await this[act]() } finally { this.busy = false; this.removeAttribute('busy'); this.range.disabled = false; this.draw() }
-      })
-      new ResizeObserver(() => { const w = this.clientWidth; if (w && w !== this.width) { this.width = w; requestAnimationFrame(() => this.draw()) } }).observe(this)
-      this.draw()
+  /* Scenes of blocks, drawn on a canvas. One projection for all pictures: x goes to the lower right, y to the lower left, z goes up.
+     A picture is drawn only when something in it changes, so it costs nothing while it rests. */
+  const COIN = 0.55 // height of a coin. One coin is one dollar, unless a picture says something else
+  const SUN = [0.4, -0.3] // where the shadow of one unit of height falls
+  // top, left side, right side, seam between coins, edge that catches the light
+  const PAINT = {
+    white: ['#ffffff', '#e1e5ec', '#c8ced8', '#d3d8e0', '#ffffff'], fog: ['#e9ecf1', '#cfd4dd', '#b7bec9', '#c0c6d0', '#f8f9fb'], ash: ['#c3c9d2', '#a7aeb9', '#8d95a1', '#98a0ac', '#dfe3e8'],
+    ink: ['#2b2d32', '#141518', '#050506', '#3a3d43', '#5a5e66'], lime: ['#c2f53a', '#a5da22', '#84b414', '#7aa80f', '#e6ff9e'], orange: ['#ff6b2c', '#ef5414', '#c43d08', '#b83a08', '#ffb692'],
+    pink: ['#ff9ccb', '#f27fb7', '#d0609a', '#cc5f98', '#ffd6ea'], blue: ['#5b7bff', '#4361f0', '#2d48c9', '#2c46c2', '#b3c2ff'],
+  }
+  const WORDS = '500 20px "Leash Text"'
+  class Scene {
+    constructor(canvas) { this.canvas = canvas; this.g = canvas.getContext('2d'); this.soft = document.createElement('canvas'); this.s = this.soft.getContext('2d') }
+    /** w and h in CSS pixels, u: pixels of one unit, ox and oy: where the point 0, 0, 0 is. */
+    view(w, h, u, ox, oy) {
+      const r = Math.min(devicePixelRatio || 1, 2), W = Math.round(w * r), H = Math.round(h * r), c = this.canvas
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; c.style.width = w + 'px'; c.style.height = h + 'px' }
+      Object.assign(this, { w, h, u, ox, oy, r }); return this
     }
-    reset() { this.nodes = start(); this.who = 'buyer2'; this.amount = 15; this.at = 0; this.slide = 0; this.push = 0; this.paid = 0; this.shown = null; this.touched = false }
-    spent(n) { return n.cells ? n.cells.length : n.spent }
-    left(id) { const n = this.nodes[id]; return n.limit - this.spent(n) }
-    path() { const p = []; for (let id = this.who; id; id = this.nodes[id].up) p.push(id); return p }
-    /** The first level that refuses the payment: 0 is the agent itself, -1 means that all have room. */
-    refuses(amount = this.amount) { return this.path().findIndex((id) => this.nodes[id].stopped || amount > this.left(id)) }
-    name(id) { return id === 'owner' ? 'the owner' : this.nodes[id].name }
-    verdict() {
-      if (this.shown) return this.shown
-      const path = this.path(), r = this.refuses(), a = this.amount, me = this.nodes[this.who]
-      if (r < 0) { const least = path.reduce((x, y) => (this.left(y) < this.left(x) ? y : x)); return [`$${a} fits into all three limits.`, `${least === this.who ? me.name + ' itself' : this.name(least)[0].toUpperCase() + this.name(least).slice(1)} has the least left: $${this.left(least)}.`] }
-      const n = this.nodes[path[r]], left = this.left(path[r])
-      if (n.stopped) return [`${n.name} was stopped.`, `So ${me.name} cannot pay, although $${this.left(this.who)} of its limit is left.`]
-      const over = left ? `$${a} is $${a - left} too much for ${n.name}.` : `${n.name} has nothing left today.`
-      return [over, r === 0 ? `It has spent $${n.spent} of its $${n.limit} today.` : `${me.name} itself has $${this.left(this.who)} left. But ${n.name}, one level above, has spent $${this.spent(n)} of $${n.limit}.`]
+    clear() { const g = this.g; g.setTransform(this.r, 0, 0, this.r, 0, 0); g.clearRect(0, 0, this.w, this.h); g.lineJoin = 'round'; g.lineWidth = 1 }
+    at(x, y, z = 0) { return [this.ox + (x - y) * this.u, this.oy + ((x + y) / 2 - z) * this.u] }
+    path(points, g = this.g) { g.beginPath(); for (let i = 0; i < points.length; i++) { const [a, b] = this.at(...points[i]); i ? g.lineTo(a, b) : g.moveTo(a, b) } }
+    fill(points, color, line = color) { this.path(points); this.g.closePath(); this.g.fillStyle = color; this.g.fill(); if (line) { this.g.strokeStyle = line; this.g.stroke() } }
+    line(points, color, width = 1) { this.path(points); this.g.strokeStyle = color; this.g.lineWidth = width; this.g.stroke(); this.g.lineWidth = 1 }
+    /** Draws flat things on a side: 'left' and 'right' stand, 'floor' lies and reads to the upper right, 'front' lies and reads to the lower right. One unit is one unit of the scene. */
+    on(side, x, y, z, draw) {
+      const g = this.g, u = this.u, [a, b] = this.at(x, y, z), m = { left: [1, 0.5, 0, 1], right: [1, -0.5, 0, 1], floor: [1, -0.5, 1, 0.5], front: [1, 0.5, -1, 0.5] }[side]
+      g.save(); g.transform(m[0] * u, m[1] * u, m[2] * u, m[3] * u, a, b); draw(g); g.restore()
     }
-    tell(title, text) { this.shown = [title, text]; this.querySelector('.heard').textContent = `${title} ${text}` }
-    async pay() {
-      const path = this.path(), r = this.refuses(), a = this.amount, me = this.nodes[this.who]
-      this.shown = [`${me.name} asks to pay $${a}.`, 'The contract looks at every limit, from the agent up to the owner.']
-      this.paid = 0
-      for (let i = 0; i <= (r < 0 ? path.length : r); i++) { this.at = i + 1; this.draw(); await sleep(i === r ? 240 : 460) }
-      if (r >= 0) {
-        const n = this.nodes[path[r]]
-        this.tell('The contract refuses it.', n.stopped ? `${n.name} was stopped, and nothing below it can pay.` : `${n.name} has only $${this.left(path[r])} left today. Nothing was paid, and no limit changed.`)
-        for (const x of [5, 0, 5, 0, 5, 0]) { this.push = x; this.draw(); await sleep(70) }
-        await sleep(900)
-        for (let i = r; i >= 0; i--) { this.at = i; this.draw(); await sleep(90) }
-        return
+    /** Letters on a side or on the floor. A font of 1 unit would round its spaces, so they are set with 20 units and made smaller. */
+    text(side, x, y, z, words, size, { color = '#fff', align = 'center', font = '400 20px "Leash Rail"' } = {}) { this.on(side, x, y, z, (g) => { g.scale(size / 20, size / 20); g.font = font; g.textAlign = align; g.fillStyle = color; g.fillText(words, 0, 0) }) }
+    /** A box. n: layers, seams: lines at each unit, mark: draws on it. */
+    box(b) {
+      const { x, y, z = 0, w, d, h, c = 'white', n = 1, a = 1, seams, mark } = b, [top, left, right, seam, edge] = PAINT[c], X = x + w, Y = y + d, Z = z + h
+      if (h <= 0) return
+      this.g.globalAlpha = a
+      this.fill([[x, Y, z], [X, Y, z], [X, Y, Z], [x, Y, Z]], left)
+      this.fill([[X, Y, z], [X, y, z], [X, y, Z], [X, Y, Z]], right)
+      this.fill([[x, y, Z], [X, y, Z], [X, Y, Z], [x, Y, Z]], top)
+      for (let i = 1; i < n; i++) { const k = z + (h * i) / n; this.line([[x, Y, k], [X, Y, k], [X, y, k]], seam) }
+      if (seams) {
+        for (let i = 1; i < w; i++) this.line([[x + i, y, Z], [x + i, Y, Z], [x + i, Y, z]], seam)
+        for (let i = 1; i < d; i++) this.line([[x, y + i, Z], [X, y + i, Z], [X, y + i, z]], seam)
+        for (let i = 1; i < h - 0.2; i++) this.line([[x, Y, Z - i], [X, Y, Z - i], [X, y, Z - i]], seam)
       }
-      this.paid = a; await sleep(380)
-      for (const id of path) { const n = this.nodes[id]; if (n.cells) n.cells.push(...Array(a).fill(me.color)); else n.spent += a }
-      const least = Math.min(...path.map((id) => this.left(id)))
-      this.tell(`${me.name} paid $${a}.`, `It now counts in all three limits: ${path.map((id) => this.nodes[id].name).join(', ')}.`)
-      this.at = 0; this.amount = Math.max(1, Math.min(a, least)); this.touched = false
-      for (this.slide = a; this.slide > 0; this.slide--) { this.draw(); await sleep(34) }
+      this.line([[x, y, Z], [x, Y, Z], [X, Y, Z], [X, y, Z]], edge)
+      mark?.(this, b); this.g.globalAlpha = 1
     }
-    async stop() {
-      const team = this.path()[1], n = this.nodes[team]; n.stopped = true; this.paid = 0
-      // an amount that would fit, so that the picture shows that the stop refuses it, and no limit
-      this.amount = Math.max(1, Math.min(this.amount, ...this.path().map((id) => this.left(id)))); this.touched = false
-      this.tell(`${n.name} was stopped.`, `${AGENTS[team].map((id) => this.nodes[id].name).join(' and ')} cannot pay any more. The money is still in the vault.`)
+    /** Shadows on the floor at the height z. They are drawn very small and enlarged, which makes them soft and cheap. Coloured things colour the floor. */
+    shadows(boxes, z = 0, strong = 1) {
+      const k = 1 / 8, s = this.s, g = this.g, W = Math.ceil(this.w * k), H = Math.ceil(this.h * k)
+      if (this.soft.width !== W || this.soft.height !== H) { this.soft.width = W; this.soft.height = H }
+      const layer = (alpha, draw) => { s.setTransform(1, 0, 0, 1, 0, 0); s.clearRect(0, 0, W, H); s.setTransform(k, 0, 0, k, 0, 0); for (const b of boxes) if (!b.still) draw(b, b.x + b.w, b.y + b.d, (b.z ?? 0) - z); g.globalAlpha = alpha * strong; g.imageSmoothingQuality = 'high'; g.drawImage(this.soft, 0, 0, W / k, H / k); g.globalAlpha = 1 }
+      const area = (points, color) => { this.path(points.map(([x, y]) => [x, y, z]), s); s.fillStyle = color; s.fill() }
+      layer(0.2, (b, X, Y, f) => { const t = f + b.h, [i, j] = SUN; area([[b.x + i * f, b.y + j * f], [b.x + i * f, Y + j * f], [X + i * f, Y + j * f], [X + i * t, Y + j * t], [X + i * t, b.y + j * t], [b.x + i * t, b.y + j * t]], '#16203a') })
+      layer(0.34, (b, X, Y, f) => { if (f < 0.5) area([[b.x - 0.4, b.y - 0.4], [X + 0.4, b.y - 0.4], [X + 0.4, Y + 0.4], [b.x - 0.4, Y + 0.4]], b.c in COLORS && b.c !== 'ink' ? PAINT[b.c][1] : '#16203a') })
     }
-    async day() {
-      for (const n of Object.values(this.nodes)) { if (n.cells) n.cells = []; else n.spent = 0 }
-      this.paid = 0; this.tell('A new day has begun.', 'All limits start again at midnight UTC. What was stopped stays stopped.')
+    /** Clips to the top of a plate while something is drawn. */
+    inside(x, y, w, d, z, draw) { const g = this.g; g.save(); this.path([[x, y, z], [x + w, y, z], [x + w, y + d, z], [x, y + d, z]]); g.closePath(); g.clip(); draw(); g.restore() }
+    /** Draws boxes from the back to the front. */
+    boxes(list) {
+      const e = 1e-6, behind = (a, b) => a.x + a.w <= b.x + e || a.y + a.d <= b.y + e || (a.z ?? 0) + a.h <= (b.z ?? 0) + e, done = new Set()
+      const at = list.map((b) => { const z = b.z ?? 0; return [b.x - b.y - b.d, b.x + b.w - b.y, (b.x + b.y) / 2 - z - b.h, (b.x + b.w + b.y + b.d) / 2 - z] })
+      const meet = (p, q) => p[0] < q[1] && q[0] < p[1] && p[2] < q[3] && q[2] < p[3]
+      const visit = (i) => { if (done.has(i)) return; done.add(i); for (let j = 0; j < list.length; j++) if (j !== i && !done.has(j) && meet(at[i], at[j]) && behind(list[j], list[i]) && !behind(list[i], list[j])) visit(j); list[i].draw ? list[i].draw(this) : this.box(list[i]) }
+      for (let i = 0; i < list.length; i++) visit(i)
     }
-    async again() { this.reset(); this.querySelector(`input[value=${this.who}]`).checked = true }
-    draw() {
-      if (!this.width) return
-      if (!this.at) this.amount = Math.min(this.amount, 25, 100 - this.spent(this.nodes.owner))
-      const W = this.width, slim = W < 760, path = this.path(), me = this.nodes[this.who], [color, tint] = COLORS[me.color], side = SIDE[me.color], a = this.amount
-      const L = slim ? 0 : 196, R = slim ? 0 : W < 1000 ? 130 : 190, before = slim ? 4 : 13, after = slim ? 32 : 31
-      const p = Math.floor((W - L - R) / (before + after)), s = p - (p > 11 ? 3 : 2), up = slim ? 6 : 10, max = Math.min(25, 100 - this.spent(this.nodes.owner)), edge = Math.floor((W - L - R) / p), now = L + before * p, row = slim ? 82 : 92, low = slim ? 62 : 56
-      const y = (i) => (4 - i) * row + low // 0 payment, 1 agent, 2 team, 3 owner, 4 shop
-      const box = (x, t, w, h, c) => `<rect x="${x}" y="${t}" width="${w}" height="${h}" fill="${c}"/>`
-      const block = (x, t, up) => box(x, t - up, s, s, color) + box(x, t - up + s, s, up, side)
-      const shape = (state, x, t, c, free) => `<g transform="translate(${x} ${t}) scale(${s / 9})">${cell(state, 0, 0, c, free)}</g>`
-      const r = this.refuses(), stop = r < 0 ? 4 : r + 1, reach = this.at || stop
-      let out = ''
-      const words = document.createDocumentFragment()
-      // Positions are set as properties, so that the page can block style attributes.
-      const word = (kind, top, html, x) => { const e = document.createElement('p'); e.className = kind; e.innerHTML = html; e.style.top = top + 'px'; if (x) e.style.left = x + 'px'; words.append(e) }
-      // the way of the payment: as high as it gets
-      out += box(now - 1, y(reach) - (reach === 4 ? 10 : 24), a * p, y(0) - y(reach) + 24, tint)
-      path.forEach((id, k) => {
-        const i = k + 1, n = this.nodes[id], spent = this.spent(n), left = n.limit - spent, t = y(i), dead = path.slice(k).some((j) => this.nodes[j].stopped), asks = reach >= i && !this.slide
-        const first = this.slide - spent
-        for (let c = 0; c < Math.max(n.limit, spent + (asks ? a : 0)); c++) {
-          const col = c + first + before; if (col < 0 || col >= edge) continue
-          const out3 = c >= n.limit, asked = asks && c >= spent && c < spent + a, x = now + (c + first) * p + (out3 ? 7 : 0)
-          // squares get smaller where a row goes on outside of the picture
-          const far = Math.min(col - (c > 2 && first + before < 0 ? 0 : -9), c < n.limit - 3 ? edge - 1 - col : 9), cut = far < 3 ? (3 - far) * s * 0.14 : 0
-          if (asked && i === this.at && !(out3 || (dead && r === k))) { out += block(x + this.push * (left < a), t, up); continue }
-          const state = c < spent ? 'spent' : asked ? (out3 || (n.stopped && r === k) ? 'refused' : 'asked') : dead ? 'stopped' : 'free'
-          const paint = c < spent ? (n.cells ? COLORS[n.cells[c]][0] : color) : color
-          if (cut) out += box(x + cut, t + cut, s - 2 * cut, s - 2 * cut, state === 'spent' ? paint : '#fff')
-          else out += shape(state, x + (out3 ? this.push : 0), t, paint, asked ? '#fff' : dead ? 'transparent' : '#fff')
+  }
+  /** Things that appear in several pictures. Each one is a list of boxes. */
+  const thing = {
+    coins: (x, y, z, n, c, { w = 3, unit = COIN, ...more } = {}) => ({ x, y, z, w, d: w, h: n * unit, n, c, ...more, mark: (s, b) => { const t = b.z + b.h, i = w * 0.18; s.line([[x + i, y + i, t], [x + w - i, y + i, t], [x + w - i, y + w - i, t], [x + i, y + w - i, t], [x + i, y + i, t]], PAINT[c][3]); more.mark?.(s, b) } }),
+    /** A limit: what was spent hangs from the top, so the opening is what is left. spent: [[colour, number], …], w: how wide a payment is, unit: how high a dollar is. */
+    gate({ x = 0, y, w = 3, unit = COIN, limit, spent = [], stopped, text, rise = 1, side = 1.1, deep = 1.3 }) {
+      const H = limit * unit, z0 = (rise - 1) * (H + 2.4), out = [], total = spent.reduce((n, s) => n + s[1], 0), left = limit - total, X = x - 0.25, W = w + 0.5, sink = (b) => { const z = b.z + z0, top = z + b.h; return top <= 0 ? null : { ...b, z: Math.max(0, z), h: top - Math.max(0, z) } }
+      out.push({ x: X - side, y, z: 0, w: side, d: deep, h: H, c: 'ink' }, { x: X + W, y, z: 0, w: side, d: deep, h: H, c: 'ink' })
+      out.push({ x: X - side, y, z: H, w: W + 2 * side, d: deep, h: 1.3, c: 'ink', mark: text && ((s, b) => s.text('left', X + W / 2, y + deep, b.z + 0.28, text, 1)) })
+      let z = H
+      for (const [c, n] of spent) { z -= n * unit; out.push({ x: X, y: y + 0.3, z, w: W, d: deep - 0.6, h: n * unit, n, c }) }
+      if (stopped && left) out.push({ x: X, y: y + 0.3, z: 0, w: W, d: deep - 0.6, h: left * unit, n: left, c: 'ash' })
+      return out.map(sink).filter(Boolean)
+    },
+    /** How high a payment is in a gate, before it is made. The part that does not fit is checkered. */
+    level: ({ x = 0, y, w: wide = 3, unit = COIN, limit, left, ask, c, only }) => {
+      const X = x - 0.25, Y = y + 1.02, w = wide + 0.5, fits = Math.min(ask, left) * unit, top = Math.min(ask, limit) * unit
+      return { x: X, y: Y, z: 0, w, d: 0.02, h: Math.max(0.01, top), still: true, draw: (s) => {
+        if (!only && fits) { s.g.globalAlpha = 0.5; s.fill([[X, Y, 0], [X + w, Y, 0], [X + w, Y, fits], [X, Y, fits]], PAINT[c][0], null); s.g.globalAlpha = 1; s.line([[X, Y, fits], [X + w, Y, fits]], PAINT[c][2], 2) }
+        if (top > fits) s.on('left', X, Y, top, (g) => { const q = w / 7, h = top - fits; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#000'; for (let j = 0; j * q < h - 0.01; j++) for (let k = j % 2; k < 7; k += 2) g.fillRect(k * q, j * q, q, Math.min(q, h - j * q)) })
+      } }
+    },
+    shop: (x, y) => [
+      { x: x - 2, y, z: 0, w: 7, d: 3.4, h: 5, c: 'white', seams: true, mark: (s) => { s.on('left', x - 0.25, y + 3.4, 0, (g) => { g.fillStyle = '#000'; g.fillRect(0, -3.6, 3.5, 3.6) }) } },
+      { x: x - 2.4, y: y - 0.4, z: 5, w: 7.8, d: 4.2, h: 1.1, c: 'ink' },
+      ...Array.from({ length: 7 }, (_, i) => ({ x: x - 2 + i, y: y + 3.4, z: 3.9, w: 1, d: 1.3, h: 1.1, c: i % 2 ? 'white' : 'ink' })),
+    ],
+    /** An agent is a program: a screen in its colour. off: it does not run. */
+    agent: (x, y, c, off) => [
+      { x: x - 0.3, y, z: 0, w: 3.6, d: 1.9, h: 0.5, c: 'ink' },
+      { x: x - 0.3, y: y + 0.3, z: 0.5, w: 3.6, d: 0.7, h: 3, c: 'ink', mark: (s) => s.on('left', x - 0.3, y + 1, 3.5, (g) => { g.fillStyle = PAINT[off ? 'ink' : c][0]; g.fillRect(0.4, 0.4, 2.8, 2.2); if (off) return; g.fillStyle = '#000'; for (const [a, b] of [[0, 0], [0.4, 0.4], [0, 0.8]]) g.fillRect(0.8 + a, 0.8 + b, 0.4, 0.4); g.fillRect(1.7, 1.6, 1, 0.4) }) },
+    ],
+  }
+
+  /** An element with a picture and labels above it. Things move in small steps, about 40 in a second, and in fewer steps on a slow device. */
+  const OFF = Symbol('another story has begun')
+  class Picture extends HTMLElement {
+    /** size: what the picture depends on. When it changes, draw() is called again. */
+    begin(place, size = () => this.clientWidth) {
+      place.innerHTML = '<canvas aria-hidden="true"></canvas><div class="tags" aria-hidden="true"></div>'
+      this.place = place; this.scene = new Scene(place.firstChild); this.tags = place.lastChild
+      const look = () => { const now = size(); if (this.clientWidth && now !== this.size) { this.size = now; requestAnimationFrame(() => this.draw()) } }
+      new ResizeObserver(look).observe(this); addEventListener('resize', look)
+      document.fonts?.load('20px "Leash Rail"').then(() => this.draw(), () => {})
+    }
+    /** Prints the logo of X Layer on the floor. h: its height, side: 'floor' or 'front'. The next word is as far away as the X is wide, which is its guideline. */
+    logo(s, x, y, z, h, side = 'floor') {
+      if (!this.sign) { this.sign = new Image(); this.sign.onload = () => this.draw(); this.sign.src = HOME + 'logo/x-layer-white.svg' }
+      const w = (h * 259) / 64; if (!this.sign.complete || !this.sign.naturalWidth) return
+      const [a, b] = side === 'floor' ? [x + h * 0.775, y - w - h * 0.78] : [x + w + h * 0.78, y + h * 0.775]
+      s.on(side, x, y, z, (g) => this.print(g, w, h)); s.text(side, a, b, z, 'testnet', h * 0.62, { color: '#9aa1ad', align: 'left', font: WORDS })
+    }
+    /** A slanted picture gets rough edges. So it is drawn four times as large and then halved twice, once for each size of the page. */
+    print(g, w, h) {
+      const { a, b, c, d, e, f } = g.getTransform(), key = [a, b, c, d, e, f].join()
+      if (this.printed?.key !== key) {
+        const X = [e, e + a * w, e + c * h, e + a * w + c * h], Y = [f, f + b * w, f + d * h, f + b * w + d * h], x = Math.floor(Math.min(...X)), y = Math.floor(Math.min(...Y)), W = Math.ceil(Math.max(...X)) - x, H = Math.ceil(Math.max(...Y)) - y
+        const sheet = (k, draw) => { const o = document.createElement('canvas'); o.width = W * k; o.height = H * k; draw(o.getContext('2d')); return o }
+        let now = sheet(4, (q) => { q.setTransform(4 * a, 4 * b, 4 * c, 4 * d, 4 * (e - x), 4 * (f - y)); q.drawImage(this.sign, 0, 0, w, h) })
+        for (const k of [2, 1]) { const last = now; now = sheet(k, (q) => q.drawImage(last, 0, 0, W * k, H * k)) }
+        this.printed = { key, now, x, y }
+      }
+      g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.printed.now, this.printed.x, this.printed.y)
+    }
+    /** list: [left, top, html, class], each one above a point of the picture. Positions are set as properties, because the page forbids style attributes. */
+    label(list) { this.tags.replaceChildren(...list.map(([x, y, html, kind = '']) => { const e = document.createElement('p'); e.className = kind; e.innerHTML = html; e.style.left = x + 'px'; e.style.top = y + 'px'; return e })) }
+    /** Plays a story. One that still runs ends at its next step. */
+    async play(story) { this.turn = (this.turn ?? 0) + 1; this.hurry = false; try { await story() } catch (e) { if (e !== OFF) throw e } }
+    async wait(ms) { const turn = this.turn; if (!this.hurry) await sleep(ms); if (turn !== this.turn) throw OFF }
+    /** Calls set with 0 to 1 and draws. hurry: go to the end at once. */
+    async move(ms, set) {
+      const turn = this.turn, begin = performance.now(); let last = 0, before = begin
+      if (!calm.matches && !this.hurry) await new Promise((done) => {
+        const f = (now) => {
+          if (now - before > 40) this.pause = Math.min(110, (this.pause ?? 24) + 10)
+          before = now
+          if (now - begin >= ms || this.hurry || turn !== this.turn) return done()
+          if (now - last >= (this.pause ?? 24) - 4) { last = now; set(Math.max(0, now - begin) / ms); this.draw() }
+          requestAnimationFrame(f)
         }
-        // the limit is an L that lies on its back: the squares stand on it, and its foot is the wall
-        const x0 = Math.max(now + first * p - 1, L), wall = now + (first + n.limit) * p, seen = wall < L + edge * p, hit = this.at === i && r === k && this.push
-        const open = now + first * p < L, x1 = seen ? wall + 4 : L + edge * p
-        out += box(x0 + (open ? 2 * p : 0), t + s + 3, x1 - x0 - (open ? 2 * p : 0) - (seen ? 0 : 3 * p), 4, '#000')
-        if (open) out += box(x0, t + s + 3, 4, 4, '#000') + box(x0 + p, t + s + 3, p - 6, 4, '#000')
-        if (!seen) out += box(x1 - 3 * p + 6, t + s + 3, p - 6, 4, '#000') + box(x1 - 2 * p + 6, t + s + 3, 4, 4, '#000')
-        if (seen) out += box(wall, t - (slim ? 14 : 24), hit ? 8 : 4, s + (slim ? 21 : 31), '#000')
-        const ok = reach >= i && (r < 0 || k < r), no = reach >= i && r === k
-        const mark = ok ? '<svg viewBox="0 0 12 12"><path d="M8 2h2v2h-2zM6 4h2v2h-2zM4 6h2v2h-2zM2 4h2v2h-2z" transform="translate(0 1)"/></svg>' : no ? '<svg viewBox="0 0 9 9"><path d="M0 0h3v3h-3zM6 0h3v3h-3zM3 3h3v3h-3zM0 6h3v3h-3zM6 6h3v3h-3z"/></svg>' : ''
-        word('name', t, `<b>${n.name}</b><span>${n.stopped ? 'stopped' : slim ? `$${left} left` : `$${spent} of $${n.limit} spent`}</span>`)
-        word('left', t, `${slim ? '' : `<b>${n.stopped ? 'Stopped' : `$${left} left`}</b>`}<span>${mark}${ok ? 'enough' : no ? (n.stopped ? 'refused' : `$${a - left} too much`) : ''}</span>`)
+        requestAnimationFrame(f)
       })
-      // the payment itself, and the shop: an awning over the place where the squares arrive
-      const roof = y(4) - (slim ? 26 : 40), flap = slim ? 7 : 12
-      out += box(now - 1, roof, 25 * p, slim ? 5 : 8, '#000')
-      for (let c = 0; c < 25; c++) out += box(now - 1 + c * p, roof + (slim ? 5 : 8), p, flap, c % 2 ? '#fff' : '#000') + (c % 2 ? '' : box(now - 1 + c * p + 2, roof + (slim ? 5 : 8) + flap, p - 4, 3, '#000'))
-      if (!this.at) for (let c = 0; c < a; c++) out += block(now + c * p, y(0), up)
-      else out += box(now - 1, y(0) + s + 3, a * p, 4, color)
-      const got = this.at === 4 ? a : this.paid
-      if (got) for (let c = 0; c < got; c++) out += this.at === 4 ? block(now + c * p, y(4), slim ? 4 : up) : box(now + c * p, y(4), s, s, color)
-      word('name', y(4) - (slim ? 8 : 0), `<b>Shop</b><span>${got ? `got $${got}` : 'not paid yet'}</span>`)
-      word('name', y(0), `<b>Payment</b><span>one square is ${slim ? '$1' : 'one dollar'}</span>`)
-      if (!this.at) word('left sum', y(0), `<b class="l-rail">$${a}</b>`, slim ? 0 : now + a * p + 52)
-      const H = y(0) + s + (slim ? 24 : 26)
-      this.svg.setAttribute('width', W); this.svg.setAttribute('height', H); this.svg.innerHTML = out; this.words.replaceChildren(words)
-      const knob = 36
-      this.range.max = max; this.range.value = a
-      this.range.setAttribute('aria-valuetext', `$${a}. ${this.verdict().join(' ')}`)
-      Object.assign(this.range.style, { left: now + p + 'px', top: y(0) + s / 2 - 28 + 'px', width: (max - 1) * p + knob + 'px' })
-      this.dataset.agent = me.color; this.toggleAttribute('slim', slim)
-      const [title, text] = this.verdict(), v = this.querySelector('.verdict'); v.children[0].textContent = title; v.children[1].textContent = text
-      const team = path[1], b = (k) => this.querySelector(`[data-act=${k}]`)
-      b('pay').textContent = `Pay $${a}`; b('stop').textContent = `Stop ${this.nodes[team].name}`; b('stop').hidden = !!this.nodes[team].stopped
-      b('again').hidden = !Object.values(this.nodes).some((n) => n.stopped)
-      for (const i of this.querySelectorAll('input[type=radio]')) i.disabled = !!this.busy
+      if (turn !== this.turn) throw OFF
+      set(1); this.draw()
+    }
+  }
+
+  /* How a payment is made. Each limit is a gate: what was spent today hangs down from its top, and a payment has to fit through the opening.
+     The text stands in the page. This adds the picture, and to each step its controls. */
+  const day = () => ({
+    all: { name: 'All agents', limit: 24, cells: [...Array(2).fill('pink'), ...Array(5).fill('orange'), ...Array(4).fill('lime'), ...Array(4).fill('orange')] },
+    research: { name: 'Research', limit: 12, up: 'all', color: 'lime', cells: Array(4).fill('lime') },
+    purchasing: { name: 'Purchasing', limit: 14, up: 'all', color: 'orange', cells: Array(9).fill('orange') },
+    support: { name: 'Support', limit: 8, up: 'all', color: 'pink', cells: Array(2).fill('pink') },
+    crawler: { name: 'Crawler', limit: 5, up: 'research', color: 'lime', cells: Array(1).fill('lime'), ask: 3 },
+    writer: { name: 'Writer', limit: 8, up: 'research', color: 'lime', cells: Array(3).fill('lime'), ask: 5 },
+    buyer1: { name: 'Buyer 1', limit: 8, up: 'purchasing', color: 'orange', cells: Array(5).fill('orange'), ask: 3 },
+    buyer2: { name: 'Buyer 2', limit: 10, up: 'purchasing', color: 'orange', cells: Array(4).fill('orange'), ask: 6 },
+    tickets: { name: 'Tickets', limit: 6, up: 'support', color: 'pink', cells: Array(2).fill('pink'), ask: 4 },
+  })
+  const MOST = 12, KNOB = 40 // dollars in one payment, and pixels
+  const sign = { yes: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M10 2h2v2h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-3v-1h-1v-1h-1v-1h-1v-2h2v1h1v1h1v1h1v-1h1v-1h1v-1h1v-1h1v-1h1z"/></svg>', no: '<svg viewBox="0 0 9 9" aria-hidden="true"><path d="M0 0h3v3h-3zM6 0h3v3h-3zM3 3h3v3h-3zM0 6h3v3h-3zM6 6h3v3h-3z"/></svg>', less: '<svg class="l-icon small" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 5h10v2h-10z"/></svg>', more: '<svg class="l-icon small" viewBox="0 0 12 12" aria-hidden="true"><path d="M5 1h2v4h4v2h-4v4h-2v-4h-4v-2h4z"/></svg>' }
+  customElements.define('l-payment', class extends Picture {
+    connectedCallback() {
+      if (this.scene) return
+      this.steps = [...this.querySelectorAll('.steps > li')]
+      const field = (of, first) => '<span class="l-field count">' + first + '<button type="button" class="l-btn quiet icon small" data-by="-1" data-of="' + of + '" aria-label="Less">' + sign.less + '</button><output></output><button type="button" class="l-btn quiet icon small" data-by="1" data-of="' + of + '" aria-label="More">' + sign.more + '</button></span>'
+      ;[field('limit', '<b></b>') + '<button class="l-btn quiet" type="button" data-act="stop">Stop</button>', field('amount', '<select aria-label="Agent"></select>'), '<button class="l-btn" type="button" data-act="pay"></button>', '<button class="l-btn quiet" type="button" data-act="next">Next day</button><button class="l-btn quiet" type="button" data-act="again" hidden>Start again</button>']
+        .forEach((html, i) => { const d = document.createElement('div'); d.className = 'do'; d.innerHTML = html; this.steps[i].append(d) })
+      this.insertAdjacentHTML('beforeend', '<p class="heard" role="status"></p>')
+      this.select = this.querySelector('select'); this.texts = this.steps.map((e) => e.querySelector('p').textContent)
+      this.reset(); this.begin(this.querySelector('.scene'), () => this.clientWidth + (this.clientWidth < 1000 ? '' : ' ' + innerHeight))
+      this.place.insertAdjacentHTML('beforeend', '<input class="drag" type="range" min="1" max="' + MOST + '" aria-label="Amount of the payment in dollars">'); this.range = this.place.lastChild
+      this.select.innerHTML = ['research', 'purchasing', 'support'].map((t) => '<optgroup label="' + this.nodes[t].name + '">' + Object.entries(this.nodes).filter(([, n]) => n.up === t).map(([id, n]) => '<option value="' + id + '">' + n.name + '</option>').join('') + '</optgroup>').join('')
+      this.select.value = this.who
+      this.select.addEventListener('change', () => { this.who = this.select.value; this.amount = this.nodes[this.who].ask; this.fresh() })
+      this.range.addEventListener('input', () => { this.amount = Number(this.range.value); this.fresh() })
+      for (const e of ['pointerdown', 'keydown']) this.addEventListener(e, () => { this.hurry = this.telling }) // the reader does not have to wait for the story
+      this.addEventListener('click', async (e) => {
+        const b = e.target.closest('button'); if (!b) return
+        while (this.telling) await sleep(20)
+        if (this.busy) return
+        const { act, by, of } = b.dataset
+        if (act) return this.run(act)
+        if (of === 'amount') this.amount += Number(by); else this.nodes[this.path()[1]].limit += Number(by)
+        this.fresh()
+      })
+      const seen = new IntersectionObserver(([e]) => { if (!e.isIntersecting) return; seen.disconnect(); if (!calm.matches && !this.busy && !this.touched) this.run('story') }, { threshold: 0.6 }); seen.observe(this.place)
+    }
+    reset() { this.nodes = day(); this.who = 'buyer2'; this.amount = 6; this.pos = this.push = this.passed = this.got = 0; this.gone = false; this.hit = null; this.said = null; this.built = null; this.rise = [1, 1, 1] }
+    fresh() { this.said = null; this.got = 0; this.touched = true; this.draw() }
+    async run(act) { this.busy = true; this.toggleAttribute('busy', true); this.draw(); try { await this[act]() } finally { this.busy = false; this.removeAttribute('busy'); this.draw() } }
+    path() { const p = []; for (let id = this.who; id; id = this.nodes[id].up) p.push(id); return p }
+    left(id) { const n = this.nodes[id]; return n.stopped ? 0 : Math.max(0, n.limit - n.cells.length) }
+    /** The first gate that is too low: 0 is the agent, -1 means that the payment fits through all of them. */
+    refuses() { return this.path().findIndex((id) => this.amount > this.left(id)) }
+    why() {
+      const r = this.refuses(), a = this.amount
+      if (r < 0) return '$' + a + ' fits through all three gates.'
+      const id = this.path()[r], n = this.nodes[id], left = this.left(id), has = n.name + (id === 'all' ? ' together have ' : ' has ')
+      return n.stopped ? n.name + ' was stopped, so its gate is closed.' : left ? has + 'only $' + left + ' left today. $' + a + ' is $' + (a - left) + ' too much.' : has + 'nothing left today.'
+    }
+    tell(check, shop) { this.said = [check, shop]; if (!this.telling) this.querySelector('.heard').textContent = check + ' ' + shop }
+    go(to, speed = 15) { const from = this.pos; return this.move((Math.abs(to - from) / speed) * 1000, (t) => { this.pos = from + (to - from) * t }) }
+    now(i) { this.steps.forEach((e, k) => { if (k === i) e.setAttribute('aria-current', 'step'); else e.removeAttribute('aria-current') }) }
+    async pay() {
+      const path = this.path(), r = this.refuses(), a = this.amount, { at, shop } = this.plan
+      this.got = 0; this.said = ['The contract looks at one limit after the other.', 'Not paid yet.']
+      for (let i = 0; i < 3; i++) {
+        if (i === r) {
+          await this.go(-at[i] - 1.65)
+          this.hit = i; this.tell('Refused. ' + this.why(), 'It gets nothing, and no limit has changed.')
+          for (const x of [0.35, 0, 0.35, 0, 0.35, 0]) { this.push = x; this.draw(); await this.wait(60) }
+          await this.wait(1100); this.hit = null; this.passed = 0; return this.go(0, 34)
+        }
+        await this.go(-at[i] + 3.2); this.passed = i + 1; this.draw(); await this.wait(140)
+      }
+      await this.go(-shop - 1.2); this.now(this.telling ? 3 : -1); this.got = a; this.gone = true
+      this.tell('$' + a + ' was within every limit.', 'It got $' + a + ', and all three gates are lower now.')
+      for (let k = 0; k < a; k++) { for (const id of path) this.nodes[id].cells.push(this.nodes[this.who].color); this.draw(); await this.wait(80) }
+      await this.wait(700); this.passed = this.pos = 0; this.gone = false
+    }
+    /** One payment of 4 dollars from the beginning, once, when the picture is seen for the first time. */
+    async story() {
+      this.telling = true
+      try {
+        for (const id of this.path()) this.nodes[id].cells.splice(-4)
+        this.amount = 4; this.built = 0; this.now(0)
+        await this.move(200, (t) => { this.rise = [1 - t, 1 - t, 1 - t] })
+        for (let i = 0; i < 3; i++) { await this.move(380, (t) => { this.rise[i] = 1 - (1 - t) ** 2 }); await this.wait(120) }
+        await this.wait(300); this.now(1)
+        for (let k = 1; k <= 4; k++) { this.built = k; this.draw(); await this.wait(150) }
+        this.built = null; await this.wait(500); this.now(2)
+        await this.pay(); await this.wait(900)
+      } finally { this.telling = this.hurry = false; this.now(-1); this.built = null; this.rise = [1, 1, 1]; this.amount = 6; this.said = null; this.got = 0 }
+    }
+    async stop() { const n = this.nodes[this.path()[1]]; n.stopped = true; this.got = 0; this.touched = true; this.tell(n.name + ' was stopped, so its gate is closed.', 'The money is still in the vault.') }
+    async next() { for (let on = true; on;) { on = false; for (const n of Object.values(this.nodes)) if (n.cells.length) { n.cells.pop(); on = true } this.draw(); await this.wait(45) } this.got = 0; this.tell('It is a new day, and every gate is open to the top.', 'What was stopped stays stopped.') }
+    async again() { this.reset(); this.select.value = this.who }
+    draw() {
+      const W = this.clientWidth; if (!W) return
+      const wide = W >= 1000, at = wide ? [-6.2, -13.8, -21.4] : [-5.4, -11.6, -17.8], shop = at[2] - (wide ? 9.8 : 8.2), right = wide ? 13.6 : 9.4, front = wide ? 7.4 : 7, back = shop - 2.6
+      // On a wide screen the picture stands next to the text, and together with the steps it fits into the window. On a phone it is as wide as the screen.
+      const u = wide ? Math.min(17.4, W / 78, Math.max(12, (innerHeight - 335) / 39.6)) : W / (right - back + front + 5), H = Math.round(wide ? 39.6 * u + 76 : 36.6 * u + 58), ox = (front + (wide ? 6 : 4.8)) * u, oy = H - ((right + front) / 2 + 2.2 + (wide ? 1.1 : 0.3)) * u
+      this.plan = { at, shop }
+      for (const n of Object.values(this.nodes)) if (n.up) n.limit = Math.max(n.cells.length, 1, Math.min(20, n.limit))
+      const a = (this.amount = Math.max(1, Math.min(MOST, this.amount))), built = this.built ?? a, path = this.path(), limits = path.map((id) => this.nodes[id]), color = limits[0].color, y = -this.pos - this.push
+      const s = this.scene.view(wide ? Math.round(ox + (right - back + 1.6) * u) : W, H, u, ox, oy); s.clear()
+      this.place.style.width = s.w + 'px'; this.place.style.marginLeft = wide ? Math.round(W - s.w - Math.max(0, W - s.w - 440) * 0.18) + 'px' : ''
+      // X Layer carries the contract, and the contract is the way with the gates
+      const base = { x: -4.6, y: back, z: -2.2, w: right + 4.6, d: front - back, h: 1.3, c: 'ink' }, lane = [-2.5, shop - 1.2, 8, 8 - shop]
+      s.shadows([base], -2.2); s.box(base)
+      this.logo(s, wide ? 7.5 : 6.4, wide ? 1.5 : 3.4, -0.9, wide ? 3.6 : 2)
+      s.box({ x: lane[0], y: lane[1], z: -0.9, w: lane[2], d: lane[3], h: 0.9, seams: true })
+      const boxes = [...thing.agent(0, 4.2, color), ...thing.shop(0, shop)]
+      limits.forEach((n, i) => {
+        const spent = []; for (const c of n.cells) spent.at(-1)?.[0] === c ? spent.at(-1)[1]++ : spent.push([c, 1])
+        boxes.push(...thing.gate({ y: at[i], limit: n.limit, spent, stopped: n.stopped, text: '$' + n.limit, rise: this.rise[i] }))
+        if (this.hit === i || !(this.busy || this.got)) boxes.push(thing.level({ y: at[i], limit: n.limit, left: this.left(path[i]), ask: a, c: color, only: this.hit === i }))
+      })
+      if (!this.gone && built) boxes.push(thing.coins(0, y, 0, built, color))
+      if (this.got) boxes.push(thing.coins(0, shop + 4.9, 0, this.got, color))
+      s.inside(...lane, 0, () => s.shadows(boxes)); s.boxes(boxes)
+
+      // Labels stand above the highest corner of a thing.
+      const tags = [], busy = this.busy, tag = (...t) => tags.push(t)
+      limits.forEach((n, i) => {
+        const free = this.left(path[i]), low = busy ? this.hit === i : !this.got && a > free
+        if (this.rise[i] > 0.6) tag(s.at(1.5, at[i] + 0.65)[0], s.at(-1.35, at[i], n.limit * COIN + 1.3)[1], '<b>' + n.name + '</b><span>' + (low ? '<i>' + sign.no + (n.stopped ? 'stopped' : '$' + (a - free) + ' too much') + '</i>' : busy && this.passed > i ? '<i class="ok">' + sign.yes + 'fits</i>' : n.stopped ? 'stopped' : '$' + free + ' left') + '</span>', wide ? '' : 'near')
+      })
+      const [mx, my] = s.at(0, y, built * COIN), step = COIN * u // the highest corner of the coins
+      if (!this.gone && built && !this.pos) tag(busy ? mx : mx - 28, busy ? my : my - 7, '<b class="l-rail">$' + built + '</b>', busy ? 'sum' : 'sum side')
+      tag(s.at(1.5, shop + 1.7)[0] + (W < 440 ? 10 : 0), s.at(-2.4, shop - 0.4, 6.1)[1], '<b>Shop</b><span>' + (this.got ? 'got $' + this.got : 'not paid yet') + '</span>')
+      this.label(tags)
+      const r = this.range; r.value = a; r.disabled = !!busy; r.setAttribute('aria-valuetext', '$' + a + '. ' + this.why())
+      const [hx, hy] = s.at(0, 0), top = hy - MOST * step - 10 - KNOB
+      Object.assign(r.style, { left: hx - KNOB / 2 + 'px', top: top + 'px', height: (MOST - 1) * step + KNOB + 'px' }); r.style.setProperty('--above', (MOST - a) * step + 'px')
+
+      const team = limits[1], [one, two, three, four] = this.steps, $ = (e, q) => e.querySelector(q)
+      $(one, 'b').textContent = team.name; $(one, 'output').textContent = '$' + team.limit; $(two, 'output').textContent = '$' + a
+      $(one, '[data-act]').disabled = !!team.stopped; $(one, '[data-act]').textContent = team.stopped ? 'Stopped' : 'Stop'; $(one, '[data-act]').setAttribute('aria-label', team.stopped ? team.name + ' was stopped' : 'Stop ' + team.name)
+      $(three, 'p').textContent = this.said?.[0] ?? this.why(); $(three, '[data-act]').textContent = 'Pay $' + a
+      $(four, 'p').textContent = this.said?.[1] ?? this.texts[3]
+      $(four, '[data-act=again]').hidden = !Object.values(this.nodes).some((n) => n.stopped)
+      this.dataset.agent = color; this.select.disabled = !!busy
     }
   })
 
@@ -315,48 +467,50 @@
     setTimeout(() => t.remove(), 3200)
   }
 
-  /* One pixel for each payment of a stream: 2,048 x 512 = 1,048,576 */
-  const vertex = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'
-  const fragment = `precision highp float;uniform float t,go;
+  /* One pixel for each payment of a stream: 2,048 x 512 = 1,048,576. The picture is computed once, when it is close to the window. Then each frame only
+     compares two numbers for each pixel. A device without a graphics processor gets the finished picture as a file. */
+  const corner = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}', head = 'precision highp float;'
+  const paint = head + `
     float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
     void main(){
-      vec2 p=floor(gl_FragCoord.xy);vec2 q=p/512.;
-      vec2 w=vec2(noise(q*1.5+3.1),noise(q*1.5+17.7))-.5;w+=.5*(vec2(noise(q*3.7+9.),noise(q*3.7+31.))-.5);
-      q+=w*.42;
-      float dx=(4.05-q.x)*.62,dy=q.y-.0;float d=max(dx,1.05-dy);float side=dx>1.05-dy?1.:0.;
-      float s=d*4.4-t*.35;float f=fract(s);
-      float band=smoothstep(.0,.02,f)*(1.-smoothstep(.66,.68,f));
-      float shade=band*(side>.5?mix(.98,.10,f/.67):mix(.62,.03,f/.67));
-      shade*=.35+.65*smoothstep(4.0,.4,abs(q.x-2.6)*1.5);
-      float on=step(hash(p+.5),shade);
-      float arrive=(p.x/2048.)*.55+hash(p*1.7+11.)*.45;
-      gl_FragColor=vec4(vec3(on*step(arrive,go)),1.);
+      vec2 p=floor(gl_FragCoord.xy),q=p/512.;
+      vec2 w=vec2(noise(q*1.5+3.1),noise(q*1.5+17.7))-.5;w+=.5*(vec2(noise(q*3.7+9.),noise(q*3.7+31.))-.5);q+=w*.42;
+      float dx=(4.05-q.x)*.62,dy=1.05-q.y,f=fract(max(dx,dy)*4.4-.3325);
+      float shade=smoothstep(0.,.02,f)*(1.-smoothstep(.66,.68,f))*(dx>dy?mix(.98,.1,f/.67):mix(.62,.03,f/.67))*(.35+.65*smoothstep(4.,.4,abs(q.x-2.6)*1.5));
+      gl_FragColor=vec4(step(hash(p+.5),shade),p.x/2048.*.55+hash(p*1.7+11.)*.45,0.,1.);
     }`
+  const compare = head + 'uniform sampler2D s;uniform float go;void main(){vec4 c=texture2D(s,gl_FragCoord.xy/vec2(2048.,512.));gl_FragColor=vec4(vec3(c.r*step(c.g,go)),1.);}'
   customElements.define('l-stream', class extends HTMLElement {
     connectedCallback() {
-      const canvas = document.createElement('canvas'); canvas.width = 2048; canvas.height = 512; this.prepend(canvas)
-      const gl = canvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: true }); if (!gl) return
-      const program = gl.createProgram()
-      for (const [type, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(type); gl.shaderSource(s, code); gl.compileShader(s); gl.attachShader(program, s) }
-      gl.linkProgram(program); gl.useProgram(program)
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-      const p = gl.getAttribLocation(program, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0)
-      const at = (n) => gl.getUniformLocation(program, n)
-      const count = document.getElementById(this.getAttribute('counts'))
-      const show = (go) => { gl.uniform1f(at('go'), go * 1.001); gl.uniform1f(at('t'), 0.4 + go * 0.55); gl.drawArrays(gl.TRIANGLES, 0, 3); if (count) count.textContent = Math.round(go * 1048576).toLocaleString('en-US') }
+      if (this.count) return
+      this.count = document.getElementById(this.getAttribute('counts'))
+      const near = new IntersectionObserver(([e]) => { if (e.isIntersecting) { near.disconnect(); this.begin() } }, { rootMargin: '700px' }); near.observe(this)
+    }
+    begin() {
+      const canvas = document.createElement('canvas'); canvas.width = 2048; canvas.height = 512
+      const gl = canvas.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: true, failIfMajorPerformanceCaveat: true })
+      const buttons = document.querySelectorAll('[data-play="' + this.id + '"]')
+      if (!gl || /swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER))) { const img = new Image(2048, 512); img.src = this.getAttribute('still'); img.alt = ''; this.prepend(img); for (const b of buttons) b.hidden = true; return }
+      this.prepend(canvas)
+      const program = (code) => { const p = gl.createProgram(); for (const [type, text] of [[gl.VERTEX_SHADER, corner], [gl.FRAGMENT_SHADER, code]]) { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s) } gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p); gl.useProgram(p); return p }
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.viewport(0, 0, 2048, 512)
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 2048, 512, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+      const f = gl.createFramebuffer(), t = gl.getParameter(gl.TEXTURE_BINDING_2D); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0)
+      program(paint); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      const go = gl.getUniformLocation(program(compare), 'go'), show = (x) => { gl.uniform1f(go, x * 1.001); gl.drawArrays(gl.TRIANGLES, 0, 3); if (this.count) this.count.textContent = Math.round(x * 1048576).toLocaleString('en-US') }
       let run = 0
       this.play = () => {
-        const mine = ++run; if (calm.matches) return show(1)
-        const begin = performance.now()
+        const mine = ++run, begin = performance.now(); if (calm.matches) return show(1)
         const next = (now) => { if (mine !== run) return; const x = Math.min(1, Math.max(0, (now - begin) / 4200)); show(1 - (1 - x) ** 2.2); if (x < 1) requestAnimationFrame(next) }
         requestAnimationFrame(next)
       }
       show(1)
       const seen = new IntersectionObserver(([e]) => { if (e.isIntersecting) { seen.disconnect(); this.play() } }, { threshold: 0.35 }); seen.observe(canvas)
-      document.querySelectorAll(`[data-play="${this.id}"]`).forEach((b) => b.addEventListener('click', () => this.play()))
+      for (const b of buttons) b.addEventListener('click', () => this.play())
     }
   })
 
-  window.Leash = { toast, cell, colors: COLORS, sides: SIDE, sleep, calm }
+  window.Leash = { toast, cell, colors: COLORS, sleep, calm, Scene, Picture, PAINT, COIN, WORDS, thing, sign }
 })()

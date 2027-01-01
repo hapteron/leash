@@ -1,70 +1,77 @@
-/* Part 1: the same requests, once with the limit in the program and once in the contract. One square is one dollar. */
+/* Part 1: the same agent and the same requests, with the limit in two places. One coin is one dollar, and one packet is one request. */
 (() => {
-  const { cell, colors, sleep } = window.Leash
-  const [lime] = colors.lime, MONEY = 24, LIMIT = 10, ASK = 4
-  customElements.define('l-part-1', class extends HTMLElement {
-    connectedCallback() {
-      this.innerHTML = `<div class="l-tile">
-        <div class="row" data-row="0"><p><b>Limit in the program</b><span></span></p><svg aria-hidden="true"></svg></div>
-        <div class="row" data-row="1"><p><b>Limit in the contract</b><span></span></p><svg aria-hidden="true"></svg></div>
-        <div class="said" role="status"><p class="l-heading"></p><p class="l-quiet"></p></div>
-        <div class="controls"><button class="l-btn" type="button" data-do="ask">Ask for $${ASK}</button><button class="l-btn quiet" type="button" data-do="damage">Break the check in the program</button><button class="l-btn quiet" type="button" data-do="again">Start again</button></div></div>`
-      this.rows = [...this.querySelectorAll('.row')]
-      this.addEventListener('click', async (e) => {
-        const what = e.target.closest('[data-do]')?.dataset.do
-        if (!what || this.busy) return
-        this.busy = true
-        try { await this[what]() } finally { this.busy = false }
-      })
-      this.again()
-      new ResizeObserver(() => { const w = this.rows[0].clientWidth; if (w && w !== this.width) { this.width = w; requestAnimationFrame(() => this.draw()) } }).observe(this)
+  const { Figure, thing, COIN } = Leash
+  const MONEY = 24, LIMIT = 10, PAY = 4, w = 2.2, NEXT = [13.6, 7] // the second way is the first one, moved by NEXT
+  const MID = 1.35, STEP = w + 0.5, GATE = -1.3, STOP = 0.5
+  // Six packets stand in front of the gate, and six places are behind it. The first ones to go are the closest, and they go to the furthest places.
+  const here = (i) => [(i % 2) * STEP, 1.9 + Math.floor(i / 2) * STEP], there = (i) => [(i % 2) * STEP, -12.4 + Math.floor(i / 2) * STEP]
+  customElements.define('l-part-1', class extends Figure {
+    static asks = [['The agent was tricked. What else goes wrong?', ['Nothing else', 'The program restarts', 'Its key is copied'], 0, 'tall']]
+    words(pick) {
+      return [
+        ['$8 are lost in both cases.', 'A third payment would make it $12. The limit is $10, so both places refuse it.'],
+        ['The program loses all $24. The contract loses $8.', 'After each restart, the program begins to count at zero. The contract still knows what was spent today.'],
+        ['The program loses all $24. The contract loses $8.', 'A thief with the key does not run the program, so nobody checks the limit. The contract checks every payment, whoever asks.'],
+      ][pick]
     }
-    say(title, text) { const [a, b] = this.querySelectorAll('.said p'); a.textContent = title; b.textContent = text }
-    again() {
-      this.spent = [0, 0]; this.asks = [0, 0]; this.broken = false
-      this.say('The agent may spend $10 a day.', 'In both rows there are $24, and the same agent asks.')
-      this.draw()
+    /** went: packets that have arrived, spent: what the gate has counted, at: where the next packet is, no: it is refused. */
+    fresh() { this.ways = [0, 1].map(() => ({ went: 0, spent: 0, at: 0, over: 0, no: false, off: false })); this.thief = this.picks[0] === 2 }
+    result(pick) {
+      this.fresh()
+      for (const way of this.ways) Object.assign(way, { went: 2, spent: 8, at: 1, no: true })
+      if (pick) Object.assign(this.ways[0], { went: 6, at: 0, no: false, spent: pick === 1 ? 8 : 0 })
     }
-    damage() {
-      this.broken = true; this.asks = [0, 0]
-      this.say('The check in the program does not work any more.', 'The program would now pay everything. Ask again.')
-      this.draw()
-    }
-    async ask() {
-      this.asks = [ASK, ASK]; this.draw(); await sleep(420)
-      const paid = this.spent.map((n, i) => n + ASK <= (i === 0 && this.broken ? MONEY : LIMIT)), gone = this.spent[0] + ASK > MONEY
-      this.spent = this.spent.map((n, i) => n + (paid[i] ? ASK : 0))
-      this.asks = paid.map((ok) => (ok ? 0 : ASK))
-      const [a, b] = this.spent
-      if (paid[0] && paid[1]) this.say(`Both pay $${ASK}.`, this.broken ? 'The contract still counts, the program does not.' : `$${b} of the $${LIMIT} for today is spent.`)
-      else if (paid[0]) this.say('The program pays. The contract refuses.', a === MONEY ? `All $${MONEY} in the upper row are gone. In the lower row, $${MONEY - b} are still there.` : `In the upper row, $${a} are spent, $${a - LIMIT} more than the limit.`)
-      else if (paid[1]) this.say('The contract pays. The program has nothing left.', `$${b} of the $${LIMIT} for today is spent in the lower row.`)
-      else if (gone) this.say('The upper row is empty.', `The contract refuses, and $${MONEY - b} are still in the vault.`)
-      else this.say('Both refuse it.', `$${b} and $${ASK} more would be $${b + ASK}. The limit is $${LIMIT}.`)
-      this.draw()
-    }
-    draw() {
-      this.querySelector('[data-do=damage]').disabled = this.broken
-      if (!this.width) return
-      const p = Math.min(28, Math.floor((this.width - 12) / MONEY)), s = p - (p > 13 ? 3 : 2), line = p > 13 ? 4 : 3, top = p > 13 ? 14 : 9
-      this.rows.forEach((row, k) => {
-        const spent = this.spent[k], asks = this.asks[k], open = k === 0 && this.broken
-        let out = ''
-        for (let i = 0; i < MONEY; i++) {
-          const x = i * p + 1 + (i >= LIMIT ? line + 5 : 0), over = i >= LIMIT
-          const state = i < spent ? 'spent' : i < spent + asks ? (over && !open ? 'refused' : 'asked') : 'free'
-          out += `<g transform="translate(${x} ${top}) scale(${s / 9})">${cell(state, 0, 0, lime, over && state === 'free' ? '#d3d8df' : '#fff')}</g>`
+    async story(pick) {
+      this.fresh(); this.draw(); this.say((pick === 2 ? 'The thief' : 'The agent') + ' asks for $4, again and again.'); await this.wait(500)
+      const [a] = this.ways, shake = (t) => [0.3, 0, 0.3, 0][Math.floor(t * 4)] ?? 0
+      for (let i = 0; i < (pick ? 99 : 3) && a.went * PAY < MONEY; i++) {
+        const open = this.ways.map((way) => (way === a && pick === 2) || way.spent + PAY <= LIMIT)
+        this.ways.forEach((way, k) => { way.over = k === 0 && pick === 2 ? 1 : 0; if (open[k]) way.no = way.counted = false })
+        await this.move(i < 3 ? 520 : 340, (t) => this.ways.forEach((way, k) => {
+          if (open[k]) { way.at = t * 2; if (t >= 0.5 && !way.counted && !way.over) { way.counted = true; way.spent += PAY } }
+          else if (way.no) way.push = shake(t)
+          else { way.at = Math.min(1, t * 2); way.push = shake(t * 2 - 1); way.no = t === 1 }
+        }))
+        this.ways.forEach((way, k) => { way.push = 0; if (open[k]) { way.went++; way.at = 0 } })
+        if (pick === 1 && !open[0]) {
+          const pause = i < 3 ? 400 : 200 // the second time is shorter
+          this.say('Both programs restart.'); await this.wait(pause)
+          for (const way of this.ways) way.off = true
+          a.spent = 0; this.draw(); await this.wait(pause)
+          for (const way of this.ways) way.off = false
+          a.no = false; a.at = 0; this.draw(); await this.wait(pause / 2)
         }
-        // The limit is an L that lies on its back. If the check is broken, only a trace of it is left.
-        const wall = LIMIT * p + 1, y = top + s + 3, dot = (x, t) => `<rect x="${x}" y="${t}" width="${line}" height="${line}" fill="#8b939f"/>`
-        if (open) {
-          for (let x = 0; x < wall - line; x += line * 4) out += dot(x, y)
-          for (let t = y; t >= 0; t -= line * 3) out += dot(wall, t)
-        } else out += `<path d="M0 ${y}H${wall}V0h${line}V${y + line}H0z"/>`
-        const svg = row.querySelector('svg')
-        svg.setAttribute('width', this.width); svg.setAttribute('height', y + line); svg.innerHTML = out
-        row.querySelector('span').textContent = `$${spent} spent`
+      }
+      await this.wait(300)
+    }
+    paint(s, W, small) {
+      const left = 13.2, right = 26.8, u = Math.min(16.4, (W - 8) / (left + right)), ox = left * u + (W - (left + right) * u) / 2, top = (small ? 32 : 46) + 7.6 * u
+      s.view(W, Math.round(top + 21.8 * u), u, ox, top); s.clear()
+      const boxes = [], tags = [], plates = [], lime = (x, y, z = 0) => thing.coins(x, y, z, PAY, 'lime', { w })
+      this.ways.forEach((way, k) => {
+        const [X, Y] = k ? NEXT : [0, 0]
+        // What the limit stands on: the computer of the agent, or the chain. There, the money stands on the same plate.
+        plates.push({ x: X - 1.6, y: Y - 13.4, z: -1, w: 8, d: 8.8, h: 1, c: 'ash' })
+        if (k) plates.push({ x: X - 1.6, y: Y - 3.6, z: -1, w: 10.6, d: 14.8, h: 1, c: 'ink' })
+        else plates.push({ x: X - 7, y: Y - 3.6, z: -1, w: 13.4, d: 5.4, h: 1, seams: true }, { x: X - 1.6, y: Y + 2.4, z: -1, w: 8, d: 8.8, h: 1, c: 'fog', seams: true })
+        boxes.push(...thing.agent(X - 5.6, Y - 1.6, 'lime', way.off))
+        if (this.thief) boxes.push(...thing.agent(X - 5.6, Y + 4.6, 'ash'))
+        boxes.push(...thing.gate({ x: X + MID, y: Y + GATE, w, limit: LIMIT, spent: way.spent ? [['lime', way.spent]] : [], text: '$' + LIMIT }))
+        for (let i = way.went + (way.at ? 1 : 0); i < MONEY / PAY; i++) boxes.push(lime(X + here(i)[0], Y + here(i)[1]))
+        for (let i = 0; i < way.went; i++) boxes.push(lime(X + there(i)[0], Y + there(i)[1]))
+        if (way.at) {
+          const mix = (p, q, t) => p.map((n, i) => n + (q[i] - n) * t), t = way.at, [x, y] = t <= 1 ? mix(here(way.went), [MID, STOP], t) : mix([MID, STOP], there(way.went), t - 1)
+          boxes.push(lime(X + x, Y + y + (way.push ?? 0), way.over * Math.sin((Math.PI * t) / 2) * 9))
+        }
+        if (way.no) boxes.push(thing.level({ x: X + MID, y: Y + GATE, w, limit: LIMIT, left: LIMIT - way.spent, ask: PAY, c: 'lime', only: true }))
+        tags.push([...s.at(X + MID - 1.35, Y + GATE, LIMIT * COIN + 1.3), '<b>' + (small ? ['Program', 'Contract'] : ['In the program', 'In the contract'])[k] + '</b>', 'from'])
+        if (way.went) tags.push([s.at(X, Y - 12.4)[0] - (small ? 12 : 0), s.at(X, Y - 12.4, PAY * COIN)[1], '<b>$' + way.went * PAY + '</b> lost', 'sum from'])
+        if (this.thief) tags.push([s.at(X - 3.8, Y + 5.2)[0], s.at(X - 5.9, Y + 4.9, 3.5)[1], '<b>Thief</b>'])
       })
+      for (const p of plates) { s.shadows([p], -1); s.box(p) }
+      this.logo(s, NEXT[0] + 6.5, NEXT[1] + 10.6, 0, 1.8)
+      s.shadows(boxes); s.boxes(boxes)
+      this.label(tags)
     }
   })
 })()

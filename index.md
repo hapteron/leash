@@ -6,28 +6,22 @@ LEASH gives AI agents daily spending limits. An owner deposits stablecoins into 
 
 LEASH runs on the testnet of X Layer. It is not on the mainnet yet, and no third party has audited it. [See what was checked](https://leash.hapteron.org/#checked)
 
-## Every payment stays within every limit above it
+## How it works
 
-Choose an agent and drag its payment. The payment counts for the agent and for everyone above it, so the limit with the least left decides.
+Each limit is a gate. What was spent today hangs down from its top, so the opening is what is left. A payment has to fit through every gate.
 
-Buyer 2 asks to pay $15, and the contract refuses it.
+1. **The owner sets the limits**
 
-Buyer 2 may spend $20 a day and has $16 left. Purchasing, one level above it, may spend $40 and has only $12 left. The owner allows $100 for all together and has $55 left. A payment of $12 would fit into all three limits.
+   One for each agent, one for each team and one for all agents together. They start again every day at midnight UTC.
+2. **An agent asks to pay**
 
-## How a payment is made
-
-1. **The agent signs**
-
-   With a post-quantum key or an ordinary wallet. The key can stay in another process.
-2. **Anybody sends it**
-
-   Whoever sends the request pays for the gas, but cannot change anything in it.
+   It signs the payment with its own key. Anybody can send it to X Layer, and nobody can change it on the way.
 3. **The contract checks it**
 
-   It looks at the signature, the payee and every limit above the agent.
+   The payment has to be within all of them. If one has too little left, the contract refuses the payment.
 4. **The shop is paid**
 
-   In stablecoins, directly or through [x402 with a compatible token](https://leash.hapteron.org/reference/#x402).
+   The stablecoins go from the vault to the shop, and the payment counts in all three limits.
 
 ## What a payment costs
 
@@ -38,7 +32,7 @@ Local gas cost per payment, rounded. Each square represents 1,000 gas. An ML-DSA
 - **85,000** gas per payment — 2 agents share a signature
 - **31,000** gas per payment — 10 agents share a signature
 - **21,000** gas per payment — 50 agents share a signature
-- **0.27** gas per payment — A stream of a million payments
+- **0.27** gas per payment — A stream of a million payments. One square pays for 3,700 of them.
 
 Before the first payment, a vault costs 3,454,451 gas, a new post-quantum key 512,868 and a new agent 242,514, once each.
 

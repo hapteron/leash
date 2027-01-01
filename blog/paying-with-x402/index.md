@@ -32,15 +32,14 @@ The format stays the usual one. But two things have to be true: the stablecoin h
 
 What happens if the same payment is given to the stablecoin twice? Some tokens refuse the second try. Others, such as USDG, do not: the transaction succeeds, but no money moves. A shop that only looks at the transaction would deliver twice for one payment.
 
-An example with a budget of 2 dollars a day and a report for 0.50 dollars:
+When does the shop deliver?
 
-1. The vault reserves 0.50 dollars for the shop.
-2. The agent sends the payment with its next request.
-3. The shop collects the payment, and 0.50 dollars move from the vault to the shop.
-4. The shop delivers one report.
-5. Somebody uses the same payment again. The transaction succeeds, but no money moves. If the shop looks only at the transaction, it delivers a second report for nothing. If it looks for the event of the token, it delivers nothing.
+A report costs 0.50 dollars. The agent pays once, and the shop delivers the report. Then the same payment comes a second time. The transaction succeeds again, but no money moves.
 
-One square is 10 cents. This is an example with a token that behaves like USDG. The page does not send anything to a chain.
+- The shop delivers when the transaction succeeds: it has delivered two reports for 0.50 dollars.
+- The shop delivers when it has found the event of the token: the second transaction has none, so it has delivered one report for one payment.
+
+One coin is 10 cents. The box with dashed lines is the transaction that moves no money. This is an example with a token that behaves like USDG, and the page does not send anything to a chain.
 
 So the shop has to look for the event `AuthorizationUsed` of the token. An event is an entry that a contract writes when something has happened. The function `wasCollected` in the library does this, and it also compares the payee and the amount. An earlier version did not compare them. After a crash of the shop, a cheap payment could then count for something expensive. [This was corrected](https://github.com/hapteron/leash/commit/63c0068) after tests with whole applications.
 

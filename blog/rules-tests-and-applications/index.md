@@ -32,9 +32,64 @@ If a test never fails, the program may be right, or the test may be weak. To fin
 
 For this article, we planted 48 mistakes again and wrote down which request noticed each of them. All 48 were noticed. After 100 requests, it was only half of them. The last one needed 1,940 requests: a seller that collects more than was reserved.
 
-Of 48 planted mistakes, 1 was noticed after 1 request, 6 after 10 requests, 24 after 100, 44 after 1,000 and all 48 after 1,940 of 6,000 requests. A payment that ignores the list of payees was noticed by request 7. An agent that can add agents below somebody else was noticed by request 723.
+After how many requests do you stop?
 
-One square is one planted mistake. Measured on 31 December 2026 with copies of the rules and the 6,000 requests in [runs.txt](https://github.com/hapteron/leash/blob/main/contracts/test/runs.txt). These are not the 150 mistakes of the repository.
+Of 48 planted mistakes, 1 was noticed after 1 request, 6 after 10 requests, 24 after 100, 44 after 1,000 and all 48 after 6,000. The last one was noticed by request 1,940.
+
+### All 48 mistakes, and the request that noticed each of them
+
+| Request | Mistake |
+| --- | --- |
+| 1 | A deposit counts only from the next day. |
+| 2 | An ordinary key is accepted where only post-quantum keys are allowed. |
+| 4 | The tree can get one level too deep. |
+| 7 | The list of payees is ignored. |
+| 8 | An agent cannot spend the last unit of its limit. |
+| 8 | A payment does not lower the free money. |
+| 13 | The counters do not start again on a new day. |
+| 14 | The guaranteed part of a new agent is not charged above it. |
+| 17 | The level above is charged as if nothing were guaranteed. |
+| 17 | The level above pays for what was already guaranteed. |
+| 17 | The money of the day forgets what was spent on this day. |
+| 22 | A reservation can be given back twice. |
+| 22 | Money that comes back counts twice on the same day. |
+| 23 | A payment of nothing is accepted. |
+| 27 | A withdrawal does not lower the money of the day. |
+| 28 | A new day starts without the guaranteed parts of the agents below. |
+| 33 | Reserved money can be spent again. |
+| 37 | Payments are not compared with the money of the day. |
+| 54 | A reservation can be made that has already expired. |
+| 58 | Only the limit of the agent itself is checked. |
+| 76 | An agent can spend one unit more than its limit. |
+| 84 | An agent can pay after its time has ended. |
+| 84 | An agent below a stopped one can still pay. |
+| 86 | Money that comes back is returned to the levels above in full, although a part of it was guaranteed. |
+| 108 | Money that comes back is not given back to the levels above. |
+| 109 | A changed guarantee is added, and the old one stays. |
+| 109 | A stopped agent keeps its guaranteed part. |
+| 115 | A guaranteed part can be larger than the limit. |
+| 125 | A reservation of an earlier day lowers what was spent today. |
+| 127 | A reservation can last too long. |
+| 133 | A new limit does not charge the level above. |
+| 134 | A guarantee can fall below those of the agents below. |
+| 150 | Anybody can give a reservation back before it expires. |
+| 157 | A one-time payment can be collected too late. |
+| 172 | The limits of a stopped agent can still be changed. |
+| 217 | An agent can change its own limit. |
+| 229 | An agent can pay one second too long. |
+| 251 | A stopped agent can still give orders. |
+| 267 | A guarantee is changed with the counter of an earlier day. |
+| 304 | More is guaranteed to agents than the one above them has. |
+| 347 | A one-time payment can be collected in parts. |
+| 364 | An agent can change agents that are not below it. |
+| 723 | An agent can add agents below somebody else. |
+| 828 | A reservation is free again one second too late. |
+| 1,089 | Stopping an agent twice gives its guaranteed part back twice. |
+| 1,209 | Only the list of payees of the agent itself is asked. |
+| 1,921 | The guaranteed part of the owner can be lower than its limit. |
+| 1,940 | A seller can collect more than was reserved. |
+
+One cube is one planted mistake. It stands at the number of requests that was enough to notice it, and the bright ones are not noticed yet. Measured on 31 December 2026 with copies of the rules and the 6,000 requests in [runs.txt](https://github.com/hapteron/leash/blob/main/contracts/test/runs.txt). These are not the 150 mistakes of the repository.
 
 ## What applications found
 

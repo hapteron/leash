@@ -42,15 +42,17 @@ Why almost twice as much? We looked at the transactions on the local chain again
 
 If the signature is the expensive part, several payments should use the same one. In LEASH, several agents can belong to the same key. Each has its own limit. When they want to pay, one signature covers a list of all their payments. Each payment in the list is [carried out or refused on its own](https://github.com/hapteron/leash/blob/main/sdk/README.md#several-payments-with-one-signature).
 
-Gas for each payment
+How many agents share one signature?
 
-- Ordinary wallet, one signature for each payment: 82,828
+Gas for each payment:
+
 - 1 agent with an ML-DSA-65 key: 159,030
 - 2 agents with the same key: 84,766
 - 10 agents with the same key: 31,395
 - 50 agents with the same key: 20,735
+- For comparison, an ordinary wallet with one signature for each payment: 82,828
 
-One square is 1,000 gas, rounded. All numbers were measured on the local chain with real signatures. We measured 1, 2, 10 and 50 agents, and nothing between them.
+Each tower is one payment, and one layer is 10,000 gas. All numbers were measured on the local chain with real signatures. We measured 1, 2, 10 and 50 agents, and nothing between them.
 
 With two agents, a payment costs about as much as with an ordinary wallet. With ten, it costs less than half of that. The wallet in this comparison signs each payment alone. A single agent that has ten payments to make can also put them into one request: this costs 258,157 gas, or about 25,800 for each.
 

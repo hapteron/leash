@@ -6,17 +6,20 @@ section { padding-top: 144px }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px }
 .skip { position: absolute; left: 32px; top: -80px; z-index: 9 } .skip:focus { top: 12px }
 
-.hero { position: relative; z-index: 0; height: max(720px, min(100svh, 1000px)); overflow: hidden; background: linear-gradient(#eef0f3 40%, #fff 78%) }
-.hero canvas { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+.hero { --h: max(720px, min(100svh, 1000px)); position: relative; z-index: 0; height: var(--h); overflow: hidden; background: linear-gradient(#f1f4f9 40%, #fff 78%) }
+/* The picture has the size that hero.js uses, so the animation begins without a jump. */
+.hero picture img { position: absolute; z-index: -2; top: 0; left: 50%; translate: -50% 0; width: min(125%, var(--h) * 2.631579); max-width: none; height: auto; mask-image: linear-gradient(#000 82%, transparent) }
+.hero canvas { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; visibility: hidden } .hero.live canvas { visibility: visible }
 /* The field fades into the page. A layer above it is much faster than a mask. */
 .hero::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(rgb(255 255 255 / 0) 60%, #fff 80%) }
 .hero .wrap { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none }
 .hero a { pointer-events: auto }
 .lead { display: grid; grid-template-columns: 7fr 5fr; gap: 24px 64px; align-items: end; padding-bottom: 48px }
 .lead h1 { max-width: 11em } .lead .actions { margin-top: 24px } .lead p:first-child { max-width: 50ch }
-.motion { position: absolute; z-index: 2; right: 32px; top: 84px }
-.hero.flat::after { content: ""; position: absolute; inset: 120px 32px auto; height: 260px; background: url("logo/leash.svg") center / contain no-repeat }
-.state { align-items: center } .state svg { flex: none }
+.motion { position: absolute; z-index: 2; right: 32px; top: 84px } .motion[hidden] { display: none }
+/* The logo of X Layer is never smaller than 162 x 40 px, and nothing is closer to it than 32 px. Smaller, there is only its icon for small sizes. */
+.actions .chain { margin-left: 32px; padding-block: 4px } .actions .chain:focus-visible { outline-offset: 6px } .foot .chain { margin-top: 48px }
+.state { align-items: center } .state img { flex: none }
 .nav-wide { display: contents }
 
 .try { padding: 32px 32px 32px }
@@ -30,13 +33,19 @@ section { padding-top: 144px }
 .way p { font-size: 17px; max-width: 34ch }
 
 .costs { --cut: 16px; padding: 48px } .costs .l-link:hover { background: var(--ink); color: var(--paper); box-shadow: 0 0 0 4px var(--ink) }
-.pillars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; margin: 24px 0 40px }
-.pillars li { display: grid; grid-template-rows: auto auto 1fr; justify-items: start }
-.pillars svg { height: 384px; width: auto; shape-rendering: crispEdges }
-.pillars b { font-size: 30px; margin: 20px 0 8px } .pillars span { font: 400 16px/1.35 var(--text); font-stretch: 100%; max-width: 20ch }
+/* One square is 1,000 gas, ten are a row. --p is the size of a square with its gap, always whole pixels. The dashed line is as high as the ordinary wallet, 82,828 gas. */
+.pillars { --p: 18; display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; margin: 24px 0 40px }
+.pillars li { --rows: 16; position: relative; display: grid; grid-template-rows: auto auto 1fr; justify-items: start }
+.pillars svg { position: relative; width: calc(var(--p) * 10px); height: calc(var(--p) * var(--rows) * 1px); shape-rendering: crispEdges }
+.pillars path { fill: none; stroke: currentColor; stroke-width: 17; stroke-dasharray: 17 1 } .pillars .empty { stroke-width: 2; stroke-dasharray: none }
+.pillars li::before, .pillars i { --line: calc(var(--p) * (var(--rows) - 8.283) * 1px); position: absolute; top: var(--line) }
+.pillars li::before { content: ""; left: 0; right: -16px; height: 2px; background: repeating-linear-gradient(90deg, currentColor 0 4px, #0000 4px 8px) } .pillars li:last-child::before { right: 0 }
+.pillars i { right: 0; translate: 0 calc(-100% - 6px); font: 500 15px/1.2 var(--text) }
+.pillars b { font-size: 30px; margin: 20px 0 8px } .pillars span { font: 400 16px/1.35 var(--text); max-width: 20ch }
 
 .stream { background: var(--ink); color: var(--paper); margin-top: 144px; padding: 0 0 96px; overflow: hidden }
-.stream canvas { width: 100%; min-width: 1100px; height: auto; image-rendering: auto }
+/* The space is reserved, so that nothing moves when the picture arrives. */
+l-stream { display: block; aspect-ratio: 4; min-width: 1100px; background: #000 } .stream canvas, .stream l-stream img { width: 100%; max-width: none; height: auto }
 .stream .count { font-size: 200px; margin: 48px 0 56px; white-space: nowrap }
 .stream .head { margin: 0; align-items: start } .stream .head p + p { margin-top: 16px } .stream .dim { color: var(--ash) } .stream .l-btn { margin-top: 28px; --wipe: var(--paper); --on-wipe: var(--ink) }
 
@@ -62,27 +71,31 @@ footer { background: var(--ink); color: var(--paper); margin-top: 160px; padding
 .giant svg { width: 100%; height: auto; margin-bottom: 64px }
 
 .costs .once { margin-bottom: 6px }
-.testnet { display: grid; grid-template-columns: 4fr 8fr; gap: 8px 32px; margin-top: 48px } .testnet h3 { align-self: end } .testnet > p { grid-column: 1; font-size: 17px } .testnet dl { grid-column: 2; grid-row: 1 / span 3; border-top: 4px solid var(--ink) }
-.testnet dl div { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: center; gap: 4px 16px; min-height: 56px; border-bottom: 2px solid var(--fog) } .testnet dt { font: 500 16px/1.3 var(--text); font-stretch: 100% } .testnet dd { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0 } .testnet code { font: 400 16.5px/1.4 var(--code); word-spacing: 0; overflow-wrap: anywhere }
+.testnet { display: grid; grid-template-columns: 4fr 8fr; gap: 8px 32px; margin-top: 48px } .testnet h3 { align-self: end } .testnet h3 img { margin-bottom: 48px } .testnet > p { grid-column: 1; font-size: 17px } .testnet dl { grid-column: 2; grid-row: 1 / span 3; border-top: 4px solid var(--ink) }
+.testnet dl div { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: center; gap: 4px 16px; min-height: 56px; border-bottom: 2px solid var(--fog) } .testnet dt { font: 500 16px/1.3 var(--text) } .testnet dd { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0 } .testnet code { font: 400 16.5px/1.4 var(--code); word-spacing: 0; overflow-wrap: anywhere }
 
 .risks { font-size: 18px } .risks th[scope=row] { font-weight: 500; border-bottom: 2px solid var(--fog); padding: 18px 32px 18px 0; vertical-align: top; width: 32% } .risks td { padding: 18px 32px 18px 0; width: 34% } .risks thead th { font-size: 16px } .more { margin-top: 28px }
 
 .strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 16px } .strip a { display: grid; grid-template-rows: auto 1fr; gap: 16px; text-decoration: none; height: 100% }
 .strip .cover { background: var(--agent, var(--fog)); padding: 0; aspect-ratio: 4 / 3 } .strip .cover[data-ground=ink] { background: var(--ink) } .strip .cover svg { width: 100%; height: 100% }
-.strip b { font: 500 17px/1.28 var(--text); font-stretch: 100%; letter-spacing: -.01em; text-wrap: pretty } .strip .l-rail { display: block; font-size: 20px; margin-bottom: 8px } @media (hover: hover) { .strip a:hover b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px } }
+.strip b { font: 500 17px/1.28 var(--text); letter-spacing: -.01em; text-wrap: pretty } .strip .l-rail { display: block; font-size: 20px; margin-bottom: 8px } @media (hover: hover) { .strip a:hover b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px } }
 
 .ask { display: grid; grid-template-columns: 4fr 8fr; gap: 32px } .answers { border-top: 4px solid var(--ink) } .answers details { border-bottom: 2px solid var(--fog) }
-.answers summary { display: flex; justify-content: space-between; align-items: center; gap: 24px; list-style: none; cursor: pointer; padding: 20px 0; font: var(--heading); font-size: 21px; font-stretch: 100%; letter-spacing: -.015em } .answers summary::-webkit-details-marker { display: none }
+.answers summary { display: flex; justify-content: space-between; align-items: center; gap: 24px; list-style: none; cursor: pointer; padding: 20px 0; font: var(--heading); font-size: 21px; letter-spacing: -.015em } .answers summary::-webkit-details-marker { display: none }
 .answers summary::after { content: ""; flex: none; width: 18px; height: 18px; background: linear-gradient(var(--ink) 0 0) 50% 50% / 18px 4px no-repeat, linear-gradient(var(--ink) 0 0) 50% 50% / 4px 18px no-repeat } .answers details[open] summary::after { background: linear-gradient(var(--ink) 0 0) 50% 50% / 18px 4px no-repeat }
 .answers p { max-width: 66ch; padding: 0 48px 28px 0 } @media (hover: hover) { .answers summary:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px } }
 
-@media (max-width: 1360px) { .stream .count { font-size: 160px } }
+@media (max-width: 1340px) { .pillars { --p: 16 } } @media (max-width: 1200px) { .pillars { --p: 12 } }
+@media (max-width: 1380px) { .stream .count { font-size: 160px } .actions .chain { flex: 1 0 100%; margin: 20px 0 0 } }
 @media (max-width: 1000px) {
   .stream .count { font-size: 100px }
+  /* The picture is above the text here, and --pic is the height of what can be seen of it. */
+  .hero { --h: 1000px; --pic: 54vw; height: auto; background: linear-gradient(#f1f4f9, #fff var(--pic)) } .hero .wrap { height: auto } .lead { margin-top: calc(var(--pic) * .8 - 72px) }
+  .hero picture img { height: var(--pic); object-fit: cover; object-position: top; mask-image: none } .hero canvas, .hero::before { height: var(--pic) } .hero::before { background: linear-gradient(rgb(255 255 255 / 0) 66%, #fff 98%) }
   .head, .lead, .desk, .foot { grid-template-columns: 1fr }
   .way, .checked { grid-template-columns: repeat(2, 1fr) }
   .cases { grid-template-columns: 1fr 1fr } .cases .tall { grid-column: span 1 }
-  .pillars { grid-template-columns: repeat(3, 1fr); row-gap: 40px } .pillars svg { height: 256px }
+  .pillars { --p: 18; grid-template-columns: repeat(3, 1fr); row-gap: 40px } .pillars li:nth-child(n+4) { --rows: 10 } .pillars li:nth-child(3)::before { right: 0 }
   .buttons { justify-content: flex-start }
   .testnet, .ask { grid-template-columns: 1fr } .testnet dl { grid-column: 1; grid-row: auto; margin-top: 16px }
   .strip { grid-template-columns: repeat(7, 232px); overflow-x: auto; margin-inline: -32px; padding-inline: 32px; scroll-snap-type: x proximity; scroll-padding-left: 32px } .strip li { scroll-snap-align: start }
@@ -91,12 +104,13 @@ footer { background: var(--ink); color: var(--paper); margin-top: 160px; padding
   .stream .count { font-size: 50px }
   section { padding-top: 96px } .wrap { width: calc(100% - 40px) } .wide { display: none }
   .head { margin-bottom: 32px } .motion { right: 20px }
-  .hero { height: max(700px, 100svh) } .lead { padding-bottom: 32px; gap: 16px }
-  .hero canvas { height: 72% } .hero::before { background: linear-gradient(rgb(255 255 255 / 0) 46%, #fff 60%) }
+  .lead { padding-bottom: 32px; gap: 16px } .pillars { --p: 13 }
   .try { padding: 20px } .costs { padding: 28px 20px } .stream, footer { margin-top: 96px }
   .buttons .l-btn { flex: 1 1 40% }
   .testnet dl div { grid-template-columns: 1fr; padding: 12px 0 } .strip { margin-inline: -20px; padding-inline: 20px; scroll-padding-left: 20px } .answers p { padding-right: 0 }
-  .risks, .risks tbody, .risks tr, .risks th[scope=row], .risks td { display: block; width: auto } .risks thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden } .risks tr { border-bottom: 2px solid var(--fog); padding: 20px 0 } .risks th[scope=row], .risks td { border: 0; padding: 0 } .risks td { margin-top: 10px; font-size: 17px } .risks td::before { content: attr(data-is); display: block; font: var(--small); font-stretch: 100%; color: var(--slate) }
+  .risks, .risks tbody, .risks tr, .risks th[scope=row], .risks td { display: block; width: auto } .risks thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden } .risks tr { border-bottom: 2px solid var(--fog); padding: 20px 0 } .risks th[scope=row], .risks td { border: 0; padding: 0 } .risks td { margin-top: 10px; font-size: 17px } .risks td::before { content: attr(data-is); display: block; font: var(--small); color: var(--slate) }
   .cases { grid-template-columns: 1fr; grid-auto-rows: auto } .cases .big { grid-column: auto; flex-direction: column } .cases li { min-height: 420px; padding: 24px } .cases .big > div { flex: none } .cases .pic, .cases .big .pic { height: 240px; flex: 1 }
 }
-@media (max-width: 520px) { .costs, .cases li { --cut: 8px } .l-code pre { padding: 64px 20px 24px } .pillars b { font-size: 20px } .pillars span { font-size: 14px } .pillars li { min-width: 0 } .way { grid-template-columns: 1fr } .way .l-tile { aspect-ratio: 1.5 } .checked { grid-template-columns: 1fr } }
+@media (max-width: 559px) { .hero { --pic: 98vw } .hero picture img { width: 100% } .hero::before { background: linear-gradient(rgb(255 255 255 / 0) 76%, #fff 98%) } }
+@media (max-width: 520px) { .costs, .cases li { --cut: 8px } .l-code pre { padding: 64px 20px 24px } .pillars { --p: 9; gap: 32px 8px } .pillars li::before { right: -8px } .pillars b { font-size: 20px; margin: 14px 0 6px } .pillars span { font-size: 14px } .pillars i { font-size: 13px } .pillars li { min-width: 0 } .way { grid-template-columns: 1fr } .way .l-tile { aspect-ratio: 1.5 } .checked { grid-template-columns: 1fr } }
+@media (max-width: 380px) { .pillars { --p: 8 } } @media (max-width: 340px) { .pillars { --p: 7 } .pillars b { font-size: 20px; letter-spacing: -1px } }

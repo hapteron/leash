@@ -23,9 +23,9 @@
 <link rel="alternate" type="application/atom+xml" title="LEASH blog" href="https://leash.hapteron.org/blog/feed.xml">
 <link rel="icon" href="../../logo/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../logo/app-icon.png">
+<link rel="preload" href="../../fonts/leash-text.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../../leash.css">
 <link rel="stylesheet" href="../../blog/blog.css">
-<link rel="stylesheet" href="../figures/07.css">
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -40,6 +40,7 @@
  "headline": "Rules in Lean, 150 planted mistakes and twelve applications",
  "description": "Three ways in which we looked for mistakes in LEASH, what each of them found, and what each of them could not find.",
  "datePublished": "2026-12-31",
+ "dateModified": "2027-01-01",
  "inLanguage": "en",
  "url": "https://leash.hapteron.org/blog/rules-tests-and-applications/",
  "publisher": {
@@ -77,12 +78,58 @@
 <p>If a test never fails, the program may be right, or the test may be weak. To find out, you can plant mistakes. Take a copy of the rules, change one thing, and see whether any of the 6,000 answers changes. In the repository, this was done with 150 mistakes, one at a time. The requests noticed all of them. The file was <a href="https://github.com/hapteron/leash/blob/main/CONTRIBUTING.md#comparing-the-contract-with-the-rules">chosen because of this</a>: other random requests may miss some.</p>
 <p>For this article, we planted 48 mistakes again and wrote down which request noticed each of them. All 48 were noticed. After 100 requests, it was only half of them. The last one needed 1,940 requests: a seller that collects more than was reserved.</p>
 
-<figure>
-<div class="l-tile"><l-part-7>
-<p>Of 48 planted mistakes, 1 was noticed after 1 request, 6 after 10 requests, 24 after 100, 44 after 1,000 and all 48 after 1,940 of 6,000 requests. A payment that ignores the list of payees was noticed by request 7. An agent that can add agents below somebody else was noticed by request 723.</p>
-</l-part-7></div>
-<figcaption>One square is one planted mistake. Measured on 31 December 2026 with copies of the rules and the 6,000 requests in <a href="https://github.com/hapteron/leash/blob/main/contracts/test/runs.txt">runs.txt</a>. These are not the 150 mistakes of the repository.</figcaption>
-</figure>
+<figure><l-part-7><div class="l-tile"><p class="l-heading">After how many requests do you stop?</p><p>Of 48 planted mistakes, 1 was noticed after 1 request, 6 after 10 requests, 24 after 100, 44 after 1,000 and all 48 after 6,000. The last one was noticed by request 1,940.</p></div></l-part-7>
+<details><summary>All 48 mistakes, and the request that noticed each of them</summary><table class="l-table"><thead><tr><th class="n">Request</th><th>Mistake</th></tr></thead><tbody>
+<tr><td class="n">1</td><td>A deposit counts only from the next day.</td></tr>
+<tr><td class="n">2</td><td>An ordinary key is accepted where only post-quantum keys are allowed.</td></tr>
+<tr><td class="n">4</td><td>The tree can get one level too deep.</td></tr>
+<tr><td class="n">7</td><td>The list of payees is ignored.</td></tr>
+<tr><td class="n">8</td><td>An agent cannot spend the last unit of its limit.</td></tr>
+<tr><td class="n">8</td><td>A payment does not lower the free money.</td></tr>
+<tr><td class="n">13</td><td>The counters do not start again on a new day.</td></tr>
+<tr><td class="n">14</td><td>The guaranteed part of a new agent is not charged above it.</td></tr>
+<tr><td class="n">17</td><td>The level above is charged as if nothing were guaranteed.</td></tr>
+<tr><td class="n">17</td><td>The level above pays for what was already guaranteed.</td></tr>
+<tr><td class="n">17</td><td>The money of the day forgets what was spent on this day.</td></tr>
+<tr><td class="n">22</td><td>A reservation can be given back twice.</td></tr>
+<tr><td class="n">22</td><td>Money that comes back counts twice on the same day.</td></tr>
+<tr><td class="n">23</td><td>A payment of nothing is accepted.</td></tr>
+<tr><td class="n">27</td><td>A withdrawal does not lower the money of the day.</td></tr>
+<tr><td class="n">28</td><td>A new day starts without the guaranteed parts of the agents below.</td></tr>
+<tr><td class="n">33</td><td>Reserved money can be spent again.</td></tr>
+<tr><td class="n">37</td><td>Payments are not compared with the money of the day.</td></tr>
+<tr><td class="n">54</td><td>A reservation can be made that has already expired.</td></tr>
+<tr><td class="n">58</td><td>Only the limit of the agent itself is checked.</td></tr>
+<tr><td class="n">76</td><td>An agent can spend one unit more than its limit.</td></tr>
+<tr><td class="n">84</td><td>An agent can pay after its time has ended.</td></tr>
+<tr><td class="n">84</td><td>An agent below a stopped one can still pay.</td></tr>
+<tr><td class="n">86</td><td>Money that comes back is returned to the levels above in full, although a part of it was guaranteed.</td></tr>
+<tr><td class="n">108</td><td>Money that comes back is not given back to the levels above.</td></tr>
+<tr><td class="n">109</td><td>A changed guarantee is added, and the old one stays.</td></tr>
+<tr><td class="n">109</td><td>A stopped agent keeps its guaranteed part.</td></tr>
+<tr><td class="n">115</td><td>A guaranteed part can be larger than the limit.</td></tr>
+<tr><td class="n">125</td><td>A reservation of an earlier day lowers what was spent today.</td></tr>
+<tr><td class="n">127</td><td>A reservation can last too long.</td></tr>
+<tr><td class="n">133</td><td>A new limit does not charge the level above.</td></tr>
+<tr><td class="n">134</td><td>A guarantee can fall below those of the agents below.</td></tr>
+<tr><td class="n">150</td><td>Anybody can give a reservation back before it expires.</td></tr>
+<tr><td class="n">157</td><td>A one-time payment can be collected too late.</td></tr>
+<tr><td class="n">172</td><td>The limits of a stopped agent can still be changed.</td></tr>
+<tr><td class="n">217</td><td>An agent can change its own limit.</td></tr>
+<tr><td class="n">229</td><td>An agent can pay one second too long.</td></tr>
+<tr><td class="n">251</td><td>A stopped agent can still give orders.</td></tr>
+<tr><td class="n">267</td><td>A guarantee is changed with the counter of an earlier day.</td></tr>
+<tr><td class="n">304</td><td>More is guaranteed to agents than the one above them has.</td></tr>
+<tr><td class="n">347</td><td>A one-time payment can be collected in parts.</td></tr>
+<tr><td class="n">364</td><td>An agent can change agents that are not below it.</td></tr>
+<tr><td class="n">723</td><td>An agent can add agents below somebody else.</td></tr>
+<tr><td class="n">828</td><td>A reservation is free again one second too late.</td></tr>
+<tr><td class="n">1,089</td><td>Stopping an agent twice gives its guaranteed part back twice.</td></tr>
+<tr><td class="n">1,209</td><td>Only the list of payees of the agent itself is asked.</td></tr>
+<tr><td class="n">1,921</td><td>The guaranteed part of the owner can be lower than its limit.</td></tr>
+<tr><td class="n">1,940</td><td>A seller can collect more than was reserved.</td></tr>
+</tbody></table></details>
+<figcaption>One cube is one planted mistake. It stands at the number of requests that was enough to notice it, and the bright ones are not noticed yet. Measured on 31 December 2026 with copies of the rules and the 6,000 requests in <a href="https://github.com/hapteron/leash/blob/main/contracts/test/runs.txt">runs.txt</a>. These are not the 150 mistakes of the repository.</figcaption></figure>
 
 <h2>What applications found</h2>
 <p>If the rules and the contract have the same mistake, they give the same answers, and the comparison notices nothing. This has happened. An agent could make a reservation that had already expired. Nobody could collect such a one-time payment, and anybody could release such a stream before the seller had its money. The rules allowed it, and so did the contract.</p>
@@ -108,9 +155,10 @@
 <div class="l-code"><pre tabindex="0"><code>cd lean
 lake exe runs 278 60 100 &gt; ../contracts/test/runs.txt
 cd ../contracts &amp;&amp; forge test --match-contract Conformance -vv</code></pre></div>
-<p>If the contract and the rules ever give different answers, or if you find a rule that is wrong, please <a href="https://github.com/hapteron/leash/issues">open an issue</a>.</p><div class="l-note state"><svg viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3ZM6 0H8V2H6Z"/></svg><p>LEASH runs on the testnet of X Layer. It is not on the mainnet yet, and no third party has audited it.</p></div><p class="controls"><a class="l-btn" href="https://github.com/hapteron/leash">Read the code</a></p></div></article></main>
-<footer class="end"><div class="wrap"><a class="logo" href="../../" aria-label="LEASH, start page"><svg viewBox="0 0 40 8" role="img" aria-label="LEASH" shape-rendering="crispEdges" height="24"><path fill="currentColor" d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3ZM9 0L16 0L16 2L11 2L11 3L16 3L16 5L11 5L11 6L16 6L16 8L9 8ZM17 0L24 0L24 8L22 8L22 5L19 5L19 8L17 8ZM19 2L19 3L22 3L22 2ZM25 0L32 0L32 2L27 2L27 3L32 3L32 8L25 8L25 6L30 6L30 5L25 5ZM33 0L35 0L35 3L38 3L38 0L40 0L40 8L38 8L38 5L35 5L35 8L33 8Z"/><path fill="currentColor" d="M6 0H8V2H6Z"/></svg></a><a href="../../">Start page</a><a href="../../blog/">Blog</a><a href="https://leash.hapteron.org/blog/feed.xml">Feed</a><a href="https://github.com/hapteron/leash">GitHub</a><a href="../../reference/">Test results</a><a href="../../#privacy">Privacy</a></div></footer>
+<p>If the contract and the rules ever give different answers, or if you find a rule that is wrong, please <a href="https://github.com/hapteron/leash/issues">open an issue</a>.</p><div class="l-note state"><img src="../../logo/x-layer-icon-black.svg" alt="" width="31" height="24"><p>LEASH runs on the testnet of X Layer. It is not on the mainnet yet, and no third party has audited it.</p></div><p class="controls"><a class="l-btn" href="https://github.com/hapteron/leash">Read the code</a></p></div></article></main>
+<footer class="end"><div class="wrap"><a class="logo" href="../../" aria-label="LEASH, start page"><svg viewBox="0 0 40 8" role="img" aria-label="LEASH" shape-rendering="crispEdges" height="24"><path fill="currentColor" d="M0 0H2V6H8V8H0ZM3 0H5V3H8V5H3ZM9 0L16 0L16 2L11 2L11 3L16 3L16 5L11 5L11 6L16 6L16 8L9 8ZM17 0L24 0L24 8L22 8L22 5L19 5L19 8L17 8ZM19 2L19 3L22 3L22 2ZM25 0L32 0L32 2L27 2L27 3L32 3L32 8L25 8L25 6L30 6L30 5L25 5ZM33 0L35 0L35 3L38 3L38 0L40 0L40 8L38 8L38 5L35 5L35 8L33 8Z"/><path fill="currentColor" d="M6 0H8V2H6Z"/></svg></a><a href="../../">Start page</a><a href="../../blog/">Blog</a><a href="https://leash.hapteron.org/blog/feed.xml">Feed</a><a href="https://github.com/hapteron/leash">GitHub</a><a href="../../reference/">Test results</a><a href="../../#privacy">Privacy</a><img class="chain" src="../../logo/x-layer-white.svg" alt="X Layer" width="162" height="40" loading="lazy"></div></footer>
 <script src="../../leash.js"></script>
+<script src="../figures/figure.js"></script>
 <script src="../figures/07.js"></script>
 </body>
 </html>
