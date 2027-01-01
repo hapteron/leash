@@ -7,10 +7,10 @@
   const show = () => { button.hidden = false; button.innerHTML = on ? pause : play; button.setAttribute('aria-label', on ? 'Pause the animation' : 'Play the animation') }
   const still = () => { field?.end(); field = null; film = false; opening.classList.remove('live', 'film'); clear?.remove(); button.hidden = true } // the picture with its payments stays
   const tall = matchMedia('(max-width: 1000px)'), still_ = matchMedia('(prefers-reduced-motion: reduce)')
-  /** How far the camera has gone, and where the logo has to stand at the end of its way. It goes while the words of the first screen leave the window. */
+  /** How far the camera has gone, and where the logo has to stand. It goes while the words of the first screen leave the window. On a small screen these words first cover the picture, and the logo comes from below together with the page. */
   const way = () => {
-    const top = mark.getBoundingClientRect().top - opening.getBoundingClientRect().top, h = innerHeight, from = Math.max(0.03 * h, top - (tall.matches ? 0.55 : 1) * h), a = sign.getBoundingClientRect(), b = stage.getBoundingClientRect()
-    return { far: film ? (-opening.getBoundingClientRect().top - from) / (top - from) : 0, x: a.left, y: a.top - b.top, size: a.width, below: tall.matches, top: words.getBoundingClientRect().top - eye.getBoundingClientRect().top }
+    const now = -opening.getBoundingClientRect().top, top = mark.getBoundingClientRect().top + now, h = innerHeight, from = tall.matches ? 0.16 * h : Math.max(0.03 * h, top - h), a = sign.getBoundingClientRect(), b = (tall.matches ? eye : stage).getBoundingClientRect()
+    return { far: film ? (now - from) / (top - from) : 0, gone: (now - from) / h, x: a.left, y: a.top - b.top, size: a.width, below: tall.matches, top: words.getBoundingClientRect().top - eye.getBoundingClientRect().top }
   }
   // The camera begins only when nobody can see a jump: at the top of the page, or when the first screen has gone.
   const begin = () => { if (film || !field || still_.matches || !CSS.supports('animation-timeline: scroll()')) return; const top = opening.getBoundingClientRect(); if (top.top < -0.02 * innerHeight && top.bottom > 0) return; film = true; opening.classList.add('film'); removeEventListener('scroll', begin) }

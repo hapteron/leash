@@ -6,18 +6,18 @@
   const ROWS = ['##.##.##.#######.#######.#######.##...##', '##.##.##.#######.#######.#######.##...##', '##.##....##......##...##.##......##...##', '##.#####.#######.#######.#######.#######', '##.#####.#######.#######.#######.#######', '##.......##......##...##......##.##...##', '########.#######.##...##.#######.##...##', '########.#######.##...##.#######.##...##']
   const LIME = 0, ORANGE = 1, BLUE = 2, PINK = 3, AGENTS = [[0.539, 0.913, 0.042], [1, 0.147, 0.025], [0.105, 0.198, 1], [1, 0.332, 0.597]] // in linear light
   const TALL = 2.4, LIFT = 0.8, LONG = 15 // the height of the letters, of a payment, and how many keys its trail has
-  // eye: from the field to the screen. base: from the field to the picture. real: how much of the picture is used, and how far the other letters have gone down.
+  // eye: from the field to the screen. base: from the field to the picture. real: how much of the picture is used, how far the other letters have gone down, how far the first one has come up, and how white everything still is.
   const COMMON = String.raw`#version 300 es
-    precision highp float; precision highp sampler2D; precision highp sampler2DArray; uniform mat4 eye, base; uniform vec2 real;
+    precision highp float; precision highp sampler2D; precision highp sampler2DArray; uniform mat4 eye, base; uniform vec4 real;
     float away(float x) { return smoothstep(0., 1., clamp((real.y * 1.4 - (39. - x) / 31.) / .4, 0., 1.)); }`
   // A place for words: there the field goes into the white of the page. tall: the height of the canvas, how much of this can be seen, and the line from which on the words always have it, because they come from below while the camera moves.
   const FOG = COMMON + String.raw`
-    uniform vec4 clear; uniform vec3 tall; float fog() { vec2 at = vec2(gl_FragCoord.x, tall.x - gl_FragCoord.y); float side = smoothstep(clear.x, clear.x + clear.y, at.x); return max(tall.y * max(side, smoothstep(clear.z, clear.z + clear.w, at.y)), side * smoothstep(tall.z - .7 * clear.y, tall.z, at.y)); }`
+    uniform vec4 clear; uniform vec3 tall; float fog() { vec2 at = vec2(gl_FragCoord.x, tall.x - gl_FragCoord.y); float side = smoothstep(clear.x, clear.x + clear.y, at.x); return max(real.w, max(tall.y * max(side, smoothstep(clear.z, clear.z + clear.w, at.y)), side * smoothstep(tall.z - .7 * clear.y, tall.z, at.y))); }`
   const LOOK = FOG + String.raw`
     uniform sampler2D picture, above; uniform sampler2DArray tiles; uniform vec4 crop; out vec4 o;
     vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
     vec4 shown(vec3 p) { vec4 q = base * vec4(p, 1.); vec2 uv = (q.xy / q.w * vec2(.5, -.5) + .5) * crop.xy + crop.zw, on = step(vec2(0.), uv) * step(uv, vec2(1.)); return vec4(lin(texture(picture, uv).rgb), on.x * on.y); }
-    vec3 light(vec2 p) { vec2 uv = clamp((p + 16.) / vec2(72., 42.), .004, .996) * vec2(1., .42); return mix(lin(texture(above, uv).rgb), lin(texture(above, uv + vec2(0., .42)).rgb), away(max(p.x, 9.))) * vec3(1.79, 1.63, 1.4); }
+    vec3 light(vec2 p) { vec2 uv = clamp((p + 16.) / vec2(72., 42.), .004, .996) * vec2(1., .42); vec3 l = mix(lin(texture(above, uv).rgb), lin(texture(above, uv + vec2(0., .42)).rgb), away(max(p.x, 9.))); return mix(lin(texture(above, vec2(.95, .44)).rgb), l, real.z) * vec3(1.79, 1.63, 1.4); }
     float hash(vec2 c) { vec3 q = fract(vec3(c.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     vec3 key(float kind, vec2 p) { return lin(texture(tiles, vec3(p, kind)).rgb); }
     vec3 ground(vec2 p) { return key(0., p) * light(p) * (.975 + .05 * hash(floor(p))); }
@@ -39,7 +39,7 @@
   // The letters, while the camera moves. first: where this place of a letter was in the picture.
   const STAND = String.raw`
     layout(location=0) in vec3 at; layout(location=1) in vec3 n; layout(location=2) in vec4 cell; out vec3 p, first; flat out vec3 normal; flat out float kind; // cell: x, z, height, lime or not
-    void main() { float down = cell.x < 8.5 ? 0. : away(cell.x) * (cell.z + .1), y = at.y < -1. ? 0. : cell.z - down + at.y; p = vec3(cell.x + .5 + at.x, y, cell.y + .5 + at.z); first = p + vec3(0., down, 0.); normal = n; kind = cell.w; gl_Position = eye * vec4(p, 1.); }`
+    void main() { float down = (cell.x < 8.5 ? 1. - real.z : away(cell.x)) * (cell.z + .1), y = at.y < -1. ? 0. : cell.z - down + at.y; p = vec3(cell.x + .5 + at.x, y, cell.y + .5 + at.z); first = p + vec3(0., down, 0.); normal = n; kind = cell.w; gl_Position = eye * vec4(p, 1.); }`
   const LETTER = [COMMON + STAND, LOOK + String.raw`
     in vec3 p, first; flat in vec3 normal; flat in float kind;
     void main() {
@@ -110,7 +110,7 @@
       first: [[0, ORANGE, 8, 3], [1, BLUE, 1, 10], [2, PINK, 6, -3]] },
   }
 
-  /** picture: the loaded picture without payments. above: the small picture for the camera above. way() says how far the camera has gone (far, 0 to 1), where the first letter has to stand then (x, y, size), and if the words are below it or at its right side, where they begin at the height top. Returns null if the device cannot do this with its graphics processor. */
+  /** picture: the loaded picture without payments. above: the small picture for the camera above. way() says how far the camera has gone (far, 0 to 1, and gone, in heights of the window), where the first letter has to stand then (x, y, size), and if the words are below it or at its right side, where they begin at the height top. Returns null if the device cannot do this with its graphics processor. */
   function start(canvas, picture, { area = canvas, above, way } = {}) {
     let ratio = Math.min(devicePixelRatio || 1, 2)
     const gl = canvas.getContext('webgl2', { antialias: true, failIfMajorPerformanceCaveat: true })
@@ -160,6 +160,8 @@
     }
     /** The camera after the part e of its way. */
     const between = (e) => { const a = rest, b = goal; return { turn: mix(a.turn, 0, e), rise: mix(a.rise, Math.PI / 2, e), D: a.D * (b.D / a.D) ** e, S: a.S * (b.S / a.S) ** e, s: [mix(a.s[0], b.s[0], e), mix(a.s[1], b.s[1], e)], pp: [mix(a.pp[0], b.pp[0], e), mix(a.pp[1], b.pp[1], e)] } }
+    /** On a small screen the words of the first screen cover the picture. The first letter comes from below then, at the place that the page has for it. */
+    const approach = (e, { x, y, size }) => { const s = [x + size / 2, y + size / 2]; return { turn: mix(rest.turn, 0, e), rise: mix(rest.rise, Math.PI / 2, e), D: rest.D * (goal.D / rest.D) ** e, S: goal.S * mix(0.84, 1, e), s, pp: s } }
     function build(w, h) {
       const now = w < 560 ? 'phone' : 'wide', changed = now !== name
       if (changed) {
@@ -172,9 +174,9 @@
       const tan = Math.tan(Math.PI / 20), distance = (view.half / (tan * sw)) * sh, v = unit(view.from), f = (sh * k) / 2 / tan, pp = [w / 2, (sh * k) / 2]; from = v.map((a, i) => a * distance + view.look[i])
       const turn = Math.atan2(v[0], v[2]), rise = Math.asin(v[1]), q = aim({ turn, rise, D: 1, S: 1, s: pp, pp }), to = FOCUS.map((a, i) => a - from[i]), deep = -dot(to, q.back)
       rest = { turn, rise, D: deep, S: f / deep, s: [pp[0] + (f * dot(to, q.right)) / deep, pp[1] - (f * dot(to, q.up)) / deep], pp }; cam = aim(rest); base = matrix({ ...cam, s: [cam.s[0] - w / 2 + (sw * k) / 2, cam.s[1]], pp: [(sw * k) / 2, pp[1]] }, sw * k, sh * k)
-      if (way) { const a = way(), middle = [a.x + a.size / 2, a.y + a.size / 2]; goal = { D: 64, S: a.size / 8, s: middle, pp: middle } }
+      const last = way?.(); if (way) { const middle = [last.x + last.size / 2, last.y + last.size / 2]; goal = { D: 64, S: last.size / 8, s: middle, pp: middle } }
       // the keys that this screen can show
-      const edge = [[0, 0], [w, 0], [0, h], [w, h]].flatMap(([x, y]) => [floor(x, y * 0.9), ...(goal ? [floor(x, y, aim(between(1)))] : [])]), xs = edge.map((c) => c[0]), zs = edge.map((c) => c[1])
+      const edge = [[0, 0], [w, 0], [0, h], [w, h]].flatMap(([x, y]) => [floor(x, y * 0.9), ...(!goal ? [] : last.below ? [0.3, 1].map((e) => floor(x, y, aim(approach(e, { ...last, y: h * 0.4 })))) : [floor(x, y, aim(between(1)))])]), xs = edge.map((c) => c[0]), zs = edge.map((c) => c[1])
       X0 = Math.floor(Math.min(...xs)) - 2; Z0 = Math.floor(Math.min(...zs)) - 2; W = Math.ceil(Math.max(...xs)) + 2 - X0; D = Math.ceil(Math.max(...zs)) + 2 - Z0; state = new Uint8Array(W * D * 4)
       gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, D, 0, gl.RGBA, gl.UNSIGNED_BYTE, state)
       if (changed) { payments = []; for (const [way, color, x, z] of view.first) pay(view.ways[way], color, [x, z]) }
@@ -192,8 +194,8 @@
     }
     const hand = { x: 0, z: 0, to: [0, 0], strength: 0, inside: false }, rings = []
     function draw(dt) {
-      const w = canvas.clientWidth, h = canvas.clientHeight, go = goal && way(), t = goal ? fit(go.far) : 0, e = t * t * (3 - 2 * t), flying = e > 0, down = name === 'phone' ? 1 : fit((t - 0.12) / 0.5)
-      far = t; cam = aim(flying ? between(e) : rest); const eye = matrix(cam, w, h)
+      const w = canvas.clientWidth, h = canvas.clientHeight, go = goal && way(), low = go?.below, soft = (x) => x * x * (3 - 2 * x), t = goal ? fit(go.far) : 0, e = soft(t), flying = e > 0
+      far = t; cam = aim(!flying ? rest : low ? approach(e, go) : between(e)); const eye = matrix(cam, w, h)
       hand.strength += ((hand.inside ? 1 : 0) - hand.strength) * Math.min(1, dt * 5); hand.x += (hand.to[0] - hand.x) * Math.min(1, dt * 10); hand.z += (hand.to[1] - hand.z) * Math.min(1, dt * 10)
       for (const r of rings) r.t += dt; while (rings[0]?.t > 2.2) rings.shift()
       // every key that does not look like in the picture: x, z, height, heat, colour
@@ -213,10 +215,11 @@
       gl.activeTexture(gl.TEXTURE0); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, D, gl.RGBA, gl.UNSIGNED_BYTE, state)
       gl.bindBuffer(gl.ARRAY_BUFFER, moving); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n * 8)
       gl.viewport(0, 0, canvas.width, canvas.height); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-      const real = 1 - fit(e / 0.4), fog = fit((e - (go?.below ? 0.35 : 0.68)) / 0.3), r = canvas.width / w, side = !goal ? [9e5, 1, 9e5, 1] : go.below ? [9e5, 1, (go.y + go.size + 8) * r, 90 * r] : [(go.x + go.size + 24) * r, 220 * r, 9e5, 1]
+      const r = canvas.width / w, fog = low ? 1 : soft(fit((e - 0.68) / 0.3)), side = !goal ? [9e5, 1, 9e5, 1] : low ? [9e5, 1, (go.y + go.size + 8) * r, 90 * r] : [(go.x + go.size + 24) * r, 220 * r, 9e5, 1]
+      const real = low && flying ? [0, 1, soft(fit((go.gone - 0.03) / 0.25)), 1 - fit(go.gone / 0.14)] : [soft(1 - fit(e / 0.4)), name === 'phone' ? 1 : fit((t - 0.12) / 0.5), 1, 0]
       const use = (p) => {
-        gl.useProgram(p.p); gl.uniformMatrix4fv(p.at('eye'), false, eye); gl.uniform2f(p.at('real'), real * real * (3 - 2 * real), down); if (p === walls) return
-        gl.uniform4f(p.at('clear'), ...side); gl.uniform3f(p.at('tall'), canvas.height, fog * fog * (3 - 2 * fog), (go?.below === false ? go.top - 16 : 9e5) * r); if (p === pools) return
+        gl.useProgram(p.p); gl.uniformMatrix4fv(p.at('eye'), false, eye); gl.uniform4f(p.at('real'), ...real); if (p === walls) return
+        gl.uniform4f(p.at('clear'), ...side); gl.uniform3f(p.at('tall'), canvas.height, flying ? fog : 0, (goal && !low ? go.top - 16 : 9e5) * r); if (p === pools) return
         gl.uniformMatrix4fv(p.at('base'), false, base); gl.uniform4f(p.at('crop'), ...crop); gl.uniform1i(p.at('picture'), 1); gl.uniform1i(p.at('above'), 2); gl.uniform1i(p.at('tiles'), 3); gl.uniform1i(p.at('mask'), 4); gl.uniform3f(p.at('from'), ...from)
       }
       const wall = () => { use(walls); gl.bindVertexArray(letters); gl.uniform1i(walls.at('state'), 0); gl.uniform4f(walls.at('area'), X0, Z0, W, D); gl.drawArraysInstanced(gl.TRIANGLES, 0, corners, solids) }
